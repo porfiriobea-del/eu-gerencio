@@ -1,0 +1,267 @@
+.sign-in {
+  --brand-paper: #fdfcf7;
+  --brand-ink: #333333;
+  --brand-muted: #554944;
+  --brand-accent: #835645;
+  --brand-line: #466551;
+  --brand-border: #90a591;
+  --brand-tile: #e7eee4;
+  --brand-button: #bfa89e;
+  --brand-button-ink: #2b211e;
+  --brand-wave-front: #c8d3c5;
+  --brand-wave-back: #bd998a;
+  --brand-wave-back-shade: #c4a99d;
+  --brand-wave-back-base: #e8e3da;
+  --brand-wave-front-edge: #d9e9d6;
+  --brand-wave-front-shade: #aebfb1;
+  --brand-card-gradient: radial-gradient(ellipse at 50% 4%, #fffefb, var(--brand-paper) 58%, #edf1e9);
+  --brand-tile-gradient: linear-gradient(150deg, #f2f5ef, #dce8dc);
+  --brand-button-gradient: linear-gradient(168deg, #d9c1b6, #bda397);
+  --brand-backdrop: linear-gradient(115deg, #bfa89e, #c8d3c5 72%);
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: clamp(10px, 3vw, 30px);
+  background: var(--brand-backdrop);
+  color: var(--brand-ink);
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+.sign-in[data-palette='blue'] {
+  --brand-paper: #03152e;
+  --brand-ink: #fff9ed;
+  --brand-muted: #d3dfef;
+  --brand-accent: #ffc629;
+  --brand-line: #77d8f4;
+  --brand-border: #39a4d6;
+  --brand-tile: #102e50;
+  --brand-button: #ffc629;
+  --brand-button-ink: #0b203a;
+  --brand-wave-front: #007bc7;
+  --brand-wave-front-edge: #43d7ff;
+  --brand-wave-front-shade: #032346;
+  --brand-wave-back: #ffcb0b;
+  --brand-wave-back-shade: #86601b;
+  --brand-wave-back-base: #041e3e;
+  --brand-card-gradient: radial-gradient(ellipse at 51% 7%, #041e43, #03152e 58%, #031b39);
+  --brand-tile-gradient: linear-gradient(147deg, #07325a, #041d39 76%);
+  --brand-button-gradient: radial-gradient(ellipse at 48% 8%, #ffda4a, #ffbf00 84%);
+  --brand-backdrop: linear-gradient(115deg, #071325, #102c4c);
+}
+
+.sign-in-frame { inline-size: min(100%, 480px); }
+
+.sign-in-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 2px solid var(--brand-border);
+  border-radius: clamp(24px, 6vw, 46px);
+  background: var(--brand-card-gradient), var(--brand-paper);
+  box-shadow: inset 0 0 0 1px var(--brand-border), 0 20px 55px #14222630;
+}
+
+.sign-in-content {
+  position: relative;
+  z-index: 1;
+  padding: clamp(28px, 9.5vw, 48px) clamp(17px, 5.5vw, 32px) clamp(102px, 27vw, 146px);
+  text-align: center;
+}
+
+.sign-in-palette {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 8px auto;
+  background: var(--brand-paper);
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 1px solid var(--brand-border);
+  border-radius: 999px;
+  color: var(--brand-ink);
+  font-size: .75rem;
+  cursor: pointer;
+}
+
+.sign-in-palette[aria-pressed='true'] {
+  background: var(--brand-tile);
+}
+
+.sign-in button:focus-visible {
+  outline: 2px solid var(--brand-line);
+  outline-offset: 3px;
+}
+
+.sign-in-mark {
+  display: block;
+  width: clamp(112px, 33vw, 165px);
+  margin: 2px auto 4px;
+}
+
+
+.sign-in h1 {
+  font: 500 clamp(2rem, 13vw, 4rem)/.98 Georgia, 'Times New Roman', serif;
+  letter-spacing: -.045em;
+}
+
+.sign-in h1 span {
+  color: var(--brand-accent);
+  font-style: italic;
+}
+
+.sign-in-tagline {
+  margin: clamp(16px, 5vw, 28px) auto 0;
+  color: var(--brand-muted);
+  line-height: 1.5;
+  text-wrap: balance;
+  font-size: clamp(.875rem, 3.6vw, 1.125rem);
+}
+
+.sign-in-tagline > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.sign-in-tagline > span::before,
+.sign-in-tagline > span::after {
+  content: '';
+  flex: 1 1 18px;
+  max-width: 34px;
+  height: 1px;
+  background: var(--brand-accent);
+}
+
+.sign-in-tagline strong {
+  display: block;
+  color: var(--brand-accent);
+}
+
+.sign-in-tagline::after {
+  content: '';
+  display: block;
+  width: 105px;
+  height: 13px;
+  margin: 10px auto 0;
+  border-top: 3px solid var(--brand-accent);
+  border-radius: 50%;
+}
+
+.sign-in-features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: clamp(14px, 4.8vw, 26px) 0 clamp(26px, 8vw, 46px);
+}
+
+.sign-in-features li {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  align-content: start;
+  font-size: clamp(.75rem, 3vw, .95rem);
+  font-weight: 700;
+}
+
+.sign-in-features li span {
+  display: grid;
+  width: clamp(58px, 19vw, 96px);
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 25%;
+  background: var(--brand-tile-gradient);
+  color: var(--brand-line);
+}
+
+.sign-in-features li:nth-child(2) span { color: var(--brand-accent); }
+.sign-in-features svg {
+  width: 64%;
+  height: 64%;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sign-in-features .sign-in-icon-dots { stroke-width: 3.2; }
+
+.sign-in-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: clamp(52px, 15vw, 70px);
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--brand-button-gradient), var(--brand-button);
+  color: var(--brand-button-ink);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.sign-in-google:hover:not(:disabled) { filter: brightness(1.06); }
+.sign-in-google:disabled { opacity: .65; cursor: wait; }
+
+.sign-in-google svg {
+  flex: none;
+  box-sizing: content-box;
+  width: clamp(22px, 6vw, 30px);
+  padding: 6px;
+  border-radius: 9px;
+  background: white;
+}
+
+.sign-in-invitation {
+  margin: 14px 0 0;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--brand-tile);
+  color: var(--brand-muted);
+  text-align: start;
+  font-size: .75rem;
+  overflow-wrap: anywhere;
+}
+
+.sign-in-invitation strong { color: var(--brand-ink); }
+
+.sign-in-legal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px clamp(7px, 3vw, 22px);
+  margin-top: clamp(16px, 6vw, 30px);
+  color: var(--brand-muted);
+  font-size: .75rem;
+}
+
+.sign-in-legal button + button {
+  position: relative;
+  margin-inline-start: 4px;
+}
+
+.sign-in-legal button + button::before {
+  content: '';
+  position: absolute;
+  inset: 26% auto 26% -9px;
+  width: 1px;
+  background: currentColor;
+}
+
+.sign-in-legal button {
+  min-height: 34px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.sign-in-waves {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: clamp(83px, 24vw, 126px);
+  pointer-events: none;
+}

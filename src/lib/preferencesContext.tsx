@@ -86,6 +86,12 @@ export const LANGUAGE_MODE_INFOS: LanguageModeInfo[] = [
 // Unified, consistent dictionary per language mode
 export const VOCABULARY: Record<LanguageMode, Record<string, string>> = {
   technical: {
+    'signin.sales': 'Operações de venda',
+    'signin.stock': 'Inventário',
+    'signin.debt': 'Contas a receber',
+    'signin.tagline': 'Melhore a gestão do seu comércio.',
+    'signin.highlight': 'De forma simples, prática e ao seu alcance.',
+    'signin.loading': 'Autenticando…',
     "reports.nav": "Relatórios",
     "reports.open": "Abrir relatórios",
     "reports.pin": "Fixar no menu",
@@ -655,6 +661,11 @@ export const VOCABULARY: Record<LanguageMode, Record<string, string>> = {
     'nav.pos': 'Frente de Caixa',
   },
   neutral: {
+    'signin.sales': 'Vendas',
+    'signin.stock': 'Estoque',
+    'signin.debt': 'Fiado',
+    'signin.tagline': 'Você pode cuidar melhor do seu comércio.',
+    'signin.highlight': 'De um jeito simples, prático e ao seu alcance.',
     "reports.nav": "Relatórios",
     "reports.open": "Abrir relatórios",
     "reports.pin": "Fixar no menu",
@@ -1224,6 +1235,13 @@ export const VOCABULARY: Record<LanguageMode, Record<string, string>> = {
     'nav.pos': 'Caixa',
   },
   basic: {
+    'signin.sales': 'Vendas',
+    'signin.stock': 'Estoque',
+    'signin.debt': 'Fiado',
+    'signin.tagline': 'Você pode cuidar melhor da sua loja.',
+    'signin.highlight': 'É simples e dá pra fazer no dia a dia.',
+    'signin.invitation': 'Recebeu um convite?',
+    'signin.invitationHint': 'Use o mesmo e-mail que recebeu o convite.',
     "reports.nav": "Relatórios",
     "reports.open": "Abrir relatórios",
     "reports.pin": "Fixar no menu",
