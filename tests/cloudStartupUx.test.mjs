@@ -18,12 +18,12 @@ const content={
  usageReporting:'export const sendReport=async()=>false;',
  userLanguage:'export const syncUserLanguage=()=>()=>{};',
  auth:"export const initAuth=(success,failure)=>{let active=true;queueMicrotask(()=>{if(!active)return;if(globalThis.__signedOut)failure();else void success({uid:'owner',email:'owner@test.invalid'});});return()=>{active=false;};};export const googleSignIn=async()=>{throw Object.assign(new Error('Google login failed'),{code:globalThis.__loginError});};",
- cloudStore:"export const db={};export const doc=(...args)=>args;export const verifyCloudIdentity=async()=>{if(globalThis.__bootError)throw new Error(globalThis.__bootError);};export const getDoc=async()=>({exists:()=>!!globalThis.__bootProfile,data:()=>globalThis.__bootProfile});export const onSnapshot=(_ref,callback,onError)=>{globalThis.__bootOnError=onError;callback({exists:()=>!!globalThis.__bootProfile,data:()=>globalThis.__bootProfile});return()=>{};};",
+ cloudStore:"export const db={};export const doc=(...args)=>args;export const verifyCloudIdentity=async()=>{if(globalThis.__bootError)throw new Error(globalThis.__bootError);};export const onSnapshot=(_ref,callback,onError)=>{globalThis.__bootOnError=onError;callback({exists:()=>!!globalThis.__bootProfile,data:()=>globalThis.__bootProfile});return()=>{};};",
  api:"export const checkAndAcceptPendingInvitation=async()=>null;export const getStoreInvitationById=async()=>null;export const getEffectiveOwnerId=()=> 'owner';export const setActiveStoreSession=()=>{};export const updateSettings=async()=>{};",
  backupService:'export const checkAndRunDailyAutomatedBackup=async()=>({executed:false});',
  categories:'export const hydrateCloudCategories=()=>{};',
  googleSheets:'export const hydrateCloudSheets=()=>{};',
- legacyMigration:"export const migrateLegacyStore=async()=>{globalThis.__migrationCalls++;return false;};",
+ legacyMigration:"export const migrateLegacyStore=async()=>{globalThis.__migrationCalls++;throw new Error('Firestore unavailable');};",
  employeeContext:'export const EmployeeProvider=({children})=>children;',
  signInPreferences:'export const usePreferences=()=>({v:(_key,fallback)=>fallback});',
  LegalModals:'export const TermsModal=()=>null;export const PrivacyModal=()=>null;',
@@ -38,16 +38,16 @@ const{default:App}=await import(pathToFileURL(`${dir}/App.mjs`).href);
 afterEach(()=>{cleanup();delete globalThis.__bootError;delete globalThis.__bootProfile;delete globalThis.__migrationCalls;delete globalThis.__bootOnError;delete globalThis.__signedOut;delete globalThis.__loginError;});
 after(async()=>{await rm(dir,{recursive:true,force:true});dom.window.close();for(const[name,descriptor]of saved){if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name];}delete globalThis.IS_REACT_ACT_ENVIRONMENT;});
 
-test('an existing cloud profile opens the store on a clean browser without onboarding or migration',async()=>{
- localStorage.clear();globalThis.__bootProfile={ownerId:'owner',storeName:'Loja já cadastrada'};globalThis.__migrationCalls=0;
+test('an existing cloud profile opens the store without retrying pending legacy migration',async()=>{
+ localStorage.clear();globalThis.__bootProfile={ownerId:'owner',storeName:'Loja já cadastrada',legacyMigrationPending:true};globalThis.__migrationCalls=0;
  const ui=render(React.createElement(App));assert.ok(await ui.findByText('Loja reconhecida na nuvem'));assert.equal(ui.queryByText('Cadastrar novo comércio'),null);assert.equal(globalThis.__migrationCalls,0);
 });
 test('cloud authentication errors show recovery instead of mistakenly asking to create a store',async()=>{
  globalThis.__bootError='Integração da conta indisponível';globalThis.__migrationCalls=0;
  const ui=render(React.createElement(App));assert.ok(await ui.findByText('Não foi possível carregar sua loja'));assert.equal(ui.queryByText('Cadastrar novo comércio'),null);assert.equal(globalThis.__migrationCalls,0);assert.ok(ui.getByRole('button',{name:'Tentar novamente'}));
 });
-test('only a confirmed absence of cloud and legacy profiles opens initial registration',async()=>{
- globalThis.__migrationCalls=0;const ui=render(React.createElement(App));assert.ok(await ui.findByText('Cadastrar novo comércio'));assert.equal(globalThis.__migrationCalls,1);
+test('an absent cloud profile opens initial registration without reading Firestore',async()=>{
+ globalThis.__migrationCalls=0;const ui=render(React.createElement(App));assert.ok(await ui.findByText('Cadastrar novo comércio'));assert.equal(globalThis.__migrationCalls,0);
 });
 
 

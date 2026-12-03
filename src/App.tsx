@@ -8,7 +8,7 @@ import { initAuth, googleSignIn } from './lib/auth';
 import { checkAndRunDailyAutomatedBackup } from './lib/backupService';
 import { Layout } from './components/Layout';
 import { User } from 'firebase/auth';
-import { db, doc, getDoc, onSnapshot, verifyCloudIdentity } from './lib/cloudStore';
+import { db, doc, onSnapshot, verifyCloudIdentity } from './lib/cloudStore';
 import { SignInScreen } from './components/SignInScreen';
 import { 
   checkAndAcceptPendingInvitation, 
@@ -107,16 +107,6 @@ export default function App() {
         if (!active || request !== generation) return;
         const ownerId = session?.storeOwnerId || currentUser.uid;
         const profileRef = doc(db, 'settings', ownerId);
-        const profile = await getDoc(profileRef);
-        if (!profile.exists() && !session?.isEmployee) {
-          // Existing Google accounts keep their UID; copy legacy data once, never delete the source.
-          const { migrateLegacyStore } = await import('./lib/legacyMigration');
-          await migrateLegacyStore(ownerId);
-        } else if (profile.exists() && profile.data().legacyMigrationPending && !session?.isEmployee) {
-          void import('./lib/legacyMigration').then(({ migrateLegacyStore }) => migrateLegacyStore(ownerId))
-            .catch(() => console.warn('A migração do legado será retomada quando a origem estiver disponível.'));
-        }
-        if (!active || request !== generation) return;
         if (inviteId) {
           sessionStorage.removeItem('pending_invite_id');
           if(session?.isEmployee)showToast(`Bem-vindo à equipe da ${session.storeName?.trim() || 'nossa loja'}!`);
