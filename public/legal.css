@@ -1,0 +1,47 @@
+:root {
+  color-scheme: light;
+  background: linear-gradient(115deg, #bfa89e, #c8d3c5 72%);
+  color: #333;
+  font: 16px/1.6 system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  padding: clamp(12px, 4vw, 40px);
+}
+
+main {
+  max-width: 44rem;
+  margin: auto;
+  padding: clamp(18px, 5vw, 44px);
+  border: 2px solid #90a591;
+  border-radius: 28px;
+  background: #fdfcf7;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 1.5rem Georgia, serif;
+}
+
+header p { margin: 0; }
+
+h1 {
+  font: 2rem/1.15 Georgia, serif;
+  margin: 1.2rem 0;
+}
+
+h2 {
+  font-size: 1.1rem;
+  margin-top: 1.5rem;
+}
+
+.back-link {
+  display: inline-block;
+  margin-top: 1rem;
+  color: #466551;
+  font-weight: 700;
+  text-underline-offset: .2em;
+}

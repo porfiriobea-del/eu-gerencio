@@ -265,3 +265,10 @@
   height: clamp(83px, 24vw, 126px);
   pointer-events: none;
 }
+
+.sign-in-error {
+  margin: 12px 0 0;
+  color: var(--brand-ink);
+  font-size: .875rem;
+  font-weight: 600;
+}

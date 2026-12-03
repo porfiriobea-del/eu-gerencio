@@ -56,6 +56,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [loginFailed, setLoginFailed] = useState(false);
   const [onboardingComplete, setOnboardingComplete] = useState<boolean | null>(null);
   const [pendingInvite, setPendingInvite] = useState<TeamInvitation | null>(null);
 
@@ -163,12 +164,14 @@ export default function App() {
   }, [user, onboardingComplete, cloudError]);
 
   const handleLogin = async () => {
+    setLoginFailed(false);
     setIsLoggingIn(true);
     try {
       await googleSignIn();
-    } catch (err: any) {
-      if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') {
-        console.error('Login failed:', err);
+    } catch (error) {
+      const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
+      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+        setLoginFailed(true);
       }
     } finally {
       setIsLoggingIn(false);
@@ -191,7 +194,7 @@ export default function App() {
   }
 
   if (needsAuth) {
-    return <SignInScreen isLoggingIn={isLoggingIn} onLogin={handleLogin} invitation={pendingInvite} />;
+    return <SignInScreen isLoggingIn={isLoggingIn} loginFailed={loginFailed} onLogin={handleLogin} invitation={pendingInvite} />;
   }
 
   if (!onboardingComplete && user) {

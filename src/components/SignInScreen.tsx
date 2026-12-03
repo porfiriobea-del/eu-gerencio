@@ -9,11 +9,12 @@ const paletteKey = 'eu_gerencio_sign_in_palette';
 
 interface SignInScreenProps {
   isLoggingIn: boolean;
+  loginFailed: boolean;
   onLogin: () => void;
   invitation: TeamInvitation | null;
 }
 
-export function SignInScreen({ isLoggingIn, onLogin, invitation }: SignInScreenProps) {
+export function SignInScreen({ isLoggingIn, loginFailed, onLogin, invitation }: SignInScreenProps) {
   const { v } = usePreferences();
   const [bluePalette, setBluePalette] = useState(() => {
     try {
@@ -96,6 +97,12 @@ export function SignInScreen({ isLoggingIn, onLogin, invitation }: SignInScreenP
               </svg>
               {isLoggingIn ? v('signin.loading', 'Entrando…') : v('signin.google', 'Continuar com Google')}
             </button>
+
+            {loginFailed && (
+              <p className="sign-in-error" role="alert">
+                {v('signin.loginError', 'Não foi possível entrar com essa conta Google. Tente novamente.')}
+              </p>
+            )}
 
             {invitation && (
               <aside className="sign-in-invitation">

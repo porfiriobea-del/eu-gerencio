@@ -11,15 +11,11 @@ onIdTokenChanged(auth, user => {
   })().catch(error => console.warn('[Supabase realtime authentication]', error instanceof Error ? error.message : 'Authentication error'));
 });
 
-const provider = new GoogleAuthProvider();
-provider.addScope('https://www.googleapis.com/auth/drive.file');
-provider.addScope('https://www.googleapis.com/auth/spreadsheets');
-
-const ACCESS_TOKEN_KEY = 'eu_gerencio_google_token';
+// Only tokens from explicit Sheets authorization belong in this cache.
+const ACCESS_TOKEN_KEY = 'eu_gerencio_google_sheets_token';
 const TOKEN_OWNER_KEY = 'eu_gerencio_google_token_owner';
 const TOKEN_EXPIRY_KEY = 'eu_gerencio_google_token_expires';
 let sheetsAuthorization:Promise<string|null>|null=null;
-let isSigningIn = false;
 let cachedAccessToken: string | null = typeof window !== 'undefined' ? sessionStorage.getItem(ACCESS_TOKEN_KEY) : null;
 
 export const initAuth = (
@@ -43,32 +39,9 @@ export const initAuth = (
   });
 };
 
-export const googleSignIn = async (): Promise<{ user: User; accessToken: string } | null> => {
-  try {
-    isSigningIn = true;
-    const result = await signInWithPopup(auth, provider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    if (!credential?.accessToken) {
-      throw new Error('Failed to get access token from Firebase Auth');
-    }
-
-    cachedAccessToken = credential.accessToken;
-    if (typeof window !== 'undefined') {
-      sessionStorage.setItem(ACCESS_TOKEN_KEY, credential.accessToken);
-      sessionStorage.setItem(TOKEN_EXPIRY_KEY, String(Date.now()+50*60*1000));
-      sessionStorage.setItem(TOKEN_OWNER_KEY,result.user.uid);
-    }
-    return { user: result.user, accessToken: cachedAccessToken };
-  } catch (error: any) {
-    if (error.code === 'auth/popup-closed-by-user' || error.code === 'auth/cancelled-popup-request') {
-      console.log('Login cancelled by user.');
-      throw error;
-    }
-    console.error('Sign in error:', error);
-    throw error;
-  } finally {
-    isSigningIn = false;
-  }
+export const googleSignIn = async (): Promise<{ user: User }> => {
+  const result = await signInWithPopup(auth, new GoogleAuthProvider());
+  return { user: result.user };
 };
 
 /** Called directly from the export click so browsers allow the authorization popup. */
