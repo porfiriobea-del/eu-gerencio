@@ -1,5 +1,6 @@
 import { sortCategories } from '../lib/alphabetical';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { cancelOnboardingAuth } from '../lib/auth';
 import { User } from 'firebase/auth';
 import { saveStoreProfile, addMultipleProducts } from '../lib/api';
 import { 
@@ -12,8 +13,14 @@ import { BUSINESS_SECTORS, BusinessSector, setCustomCategories, saveBusinessSect
 import { PRELOADED_PRODUCTS } from '../lib/preloadedProducts';
 import { Product } from '../types';
 
-export default function Onboarding({ user, onComplete }: { user: User, onComplete: () => void }) {
-  const { languageMode, setLanguageMode } = usePreferences();
+interface OnboardingProps {
+  user: User;
+  onComplete: () => void;
+  onCancelled: () => void;
+}
+
+export default function Onboarding({ user, onComplete, onCancelled }: OnboardingProps) {
+  const { languageMode, setLanguageMode, v } = usePreferences();
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [storeName, setStoreName] = useState('');
   const [cnpj, setCnpj] = useState('');
@@ -37,6 +44,34 @@ export default function Onboarding({ user, onComplete }: { user: User, onComplet
   const [isCompleted, setIsCompleted] = useState(false);
   const [emailOpened, setEmailOpened] = useState(false);
   const [createdProductsCount, setCreatedProductsCount] = useState<number>(0);
+
+  const [profileSaved, setProfileSaved] = useState(false);
+  const [showCancel, setShowCancel] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [cancelFailed, setCancelFailed] = useState(false);
+  const cancelDialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (showCancel && !cancelDialog.current?.open) cancelDialog.current?.showModal();
+  }, [showCancel]);
+
+  const handleCancel = async () => {
+    if (isSaving || profileSaved || isCancelling) return;
+    setIsCancelling(true);
+    setCancelFailed(false);
+    try {
+      await cancelOnboardingAuth(user);
+      for (const storage of ['localStorage', 'sessionStorage'] as const) {
+        try { window[storage].clear(); } catch { /* Storage can be unavailable in private browsing. */ }
+      }
+      setShowCancel(false);
+      onCancelled();
+    } catch {
+      setCancelFailed(true);
+    } finally {
+      setIsCancelling(false);
+    }
+  };
 
   const selectedSector = BUSINESS_SECTORS.find(s => s.id === selectedSectorId) || BUSINESS_SECTORS[0];
 
@@ -82,7 +117,7 @@ export default function Onboarding({ user, onComplete }: { user: User, onComplet
   };
 
   const handleFinalSubmit = async () => {
-    if (!storeName.trim()) return;
+    if (!storeName.trim() || isSaving || isCancelling || showCancel) return;
     setIsSaving(true);
     try {
       // 1. Apply chosen mode immediately to context and localStorage
@@ -102,6 +137,7 @@ export default function Onboarding({ user, onComplete }: { user: User, onComplet
         businessSector: selectedSectorId,
         customCategories: sectorCategories
       });
+      setProfileSaved(true);
 
       // 4. If merchant chose to pre-load products (e.g. for Mercearia)
       let preloadedCount = 0;
@@ -674,7 +710,58 @@ export default function Onboarding({ user, onComplete }: { user: User, onComplet
           </div>
         )}
 
+        {!profileSaved && (
+          <button
+            type="button"
+            disabled={isSaving}
+            onClick={() => { setCancelFailed(false); setShowCancel(true); }}
+            className="mx-auto mt-3 block min-h-11 px-3 text-sm text-gray-600 underline-offset-4 hover:underline disabled:opacity-50"
+          >
+            {v('onboarding.cancel', 'Cancelar cadastro')}
+          </button>
+        )}
       </div>
+
+      {showCancel && (
+        <dialog
+          ref={cancelDialog}
+          aria-labelledby="cancel-onboarding-title"
+          aria-describedby="cancel-onboarding-description"
+          onCancel={event => { event.preventDefault(); if (!isCancelling) setShowCancel(false); }}
+          className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-border bg-surface p-6 text-foreground shadow-xl backdrop:bg-black/50"
+        >
+          <h2 id="cancel-onboarding-title" className="text-lg font-semibold">
+            {v('onboarding.cancelTitle', 'Cancelar o cadastro?')}
+          </h2>
+          <p id="cancel-onboarding-description" className="mt-2 text-sm text-muted-foreground">
+            {v('onboarding.cancelDescription', 'Seu acesso com esta conta Google será removido e nada ficará salvo no Eu Gerencio.')}
+          </p>
+          {cancelFailed && (
+            <p role="alert" className="mt-3 text-sm font-medium text-red-700 dark:text-red-300">
+              {v('onboarding.cancelError', 'Não foi possível cancelar o cadastro. Tente novamente.')}
+            </p>
+          )}
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              autoFocus
+              disabled={isCancelling}
+              onClick={() => setShowCancel(false)}
+              className="min-h-11 rounded-xl border border-border px-4 text-sm font-semibold hover:bg-muted disabled:opacity-50"
+            >
+              {v('onboarding.continue', 'Continuar cadastro')}
+            </button>
+            <button
+              type="button"
+              disabled={isCancelling}
+              onClick={() => void handleCancel()}
+              className="min-h-11 rounded-xl bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+            >
+              {isCancelling ? v('onboarding.cancelling', 'Cancelando…') : v('onboarding.confirmCancel', 'Sim, cancelar')}
+            </button>
+          </div>
+        </dialog>
+      )}
     </div>
   );
 }

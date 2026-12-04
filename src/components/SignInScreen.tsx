@@ -10,11 +10,12 @@ const paletteKey = 'eu_gerencio_sign_in_palette';
 interface SignInScreenProps {
   isLoggingIn: boolean;
   loginFailed: boolean;
+  registrationCancelled: boolean;
   onLogin: () => void;
   invitation: TeamInvitation | null;
 }
 
-export function SignInScreen({ isLoggingIn, loginFailed, onLogin, invitation }: SignInScreenProps) {
+export function SignInScreen({ isLoggingIn, loginFailed, registrationCancelled, onLogin, invitation }: SignInScreenProps) {
   const { v } = usePreferences();
   const [bluePalette, setBluePalette] = useState(() => {
     try {
@@ -97,6 +98,10 @@ export function SignInScreen({ isLoggingIn, loginFailed, onLogin, invitation }: 
               </svg>
               {isLoggingIn ? v('signin.loading', 'Entrando…') : v('signin.google', 'Continuar com Google')}
             </button>
+
+            {registrationCancelled && (
+              <p className="sign-in-error" role="status">{v('onboarding.cancelled', 'Cadastro cancelado.')}</p>
+            )}
 
             {loginFailed && (
               <p className="sign-in-error" role="alert">

@@ -57,6 +57,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginFailed, setLoginFailed] = useState(false);
+  const [registrationCancelled, setRegistrationCancelled] = useState(false);
   const [onboardingComplete, setOnboardingComplete] = useState<boolean | null>(null);
   const [pendingInvite, setPendingInvite] = useState<TeamInvitation | null>(null);
 
@@ -154,6 +155,7 @@ export default function App() {
   }, [user, onboardingComplete, cloudError]);
 
   const handleLogin = async () => {
+    setRegistrationCancelled(false);
     setLoginFailed(false);
     setIsLoggingIn(true);
     try {
@@ -184,11 +186,14 @@ export default function App() {
   }
 
   if (needsAuth) {
-    return <SignInScreen isLoggingIn={isLoggingIn} loginFailed={loginFailed} onLogin={handleLogin} invitation={pendingInvite} />;
+    return <SignInScreen isLoggingIn={isLoggingIn} loginFailed={loginFailed} registrationCancelled={registrationCancelled} onLogin={handleLogin} invitation={pendingInvite} />;
   }
 
   if (!onboardingComplete && user) {
-    return <Onboarding user={user} onComplete={() => setOnboardingComplete(true)} />;
+    return <Onboarding user={user} onComplete={() => setOnboardingComplete(true)} onCancelled={() => {
+      setPendingInvite(null);
+      setRegistrationCancelled(true);
+    }} />;
   }
 
   return (

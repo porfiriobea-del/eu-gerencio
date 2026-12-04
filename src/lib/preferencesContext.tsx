@@ -84,8 +84,25 @@ export const LANGUAGE_MODE_INFOS: LanguageModeInfo[] = [
 ];
 
 // Unified, consistent dictionary per language mode
+const ONBOARDING_CANCEL_COPY = {
+  'onboarding.cancel': 'Cancelar cadastro',
+  'onboarding.cancelTitle': 'Cancelar o cadastro?',
+  'onboarding.cancelDescription': 'Seu acesso com esta conta Google será removido e nada ficará salvo no Eu Gerencio.',
+  'onboarding.continue': 'Continuar cadastro',
+  'onboarding.confirmCancel': 'Sim, cancelar',
+  'onboarding.cancelling': 'Cancelando…',
+  'onboarding.cancelled': 'Cadastro cancelado.',
+  'onboarding.cancelError': 'Não foi possível cancelar o cadastro. Tente novamente.',
+  'signin.sales': 'Vendas',
+  'signin.stock': 'Estoque',
+  'signin.debt': 'Fiado',
+  'signin.tagline': 'Você pode cuidar melhor do seu comércio.',
+  'signin.highlight': 'De um jeito simples, prático e ao seu alcance.',
+};
+
 export const VOCABULARY: Record<LanguageMode, Record<string, string>> = {
   technical: {
+    ...ONBOARDING_CANCEL_COPY,
     'signin.sales': 'Operações de venda',
     'signin.stock': 'Inventário',
     'signin.debt': 'Contas a receber',
@@ -662,11 +679,7 @@ export const VOCABULARY: Record<LanguageMode, Record<string, string>> = {
     'nav.pos': 'Frente de Caixa',
   },
   neutral: {
-    'signin.sales': 'Vendas',
-    'signin.stock': 'Estoque',
-    'signin.debt': 'Fiado',
-    'signin.tagline': 'Você pode cuidar melhor do seu comércio.',
-    'signin.highlight': 'De um jeito simples, prático e ao seu alcance.',
+    ...ONBOARDING_CANCEL_COPY,
     "reports.nav": "Relatórios",
     "reports.open": "Abrir relatórios",
     "reports.pin": "Fixar no menu",
@@ -1236,6 +1249,7 @@ export const VOCABULARY: Record<LanguageMode, Record<string, string>> = {
     'nav.pos': 'Caixa',
   },
   basic: {
+    ...ONBOARDING_CANCEL_COPY,
     'signin.sales': 'Vendas',
     'signin.stock': 'Estoque',
     'signin.debt': 'Fiado',

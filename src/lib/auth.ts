@@ -86,6 +86,39 @@ export const logout = async () => {
   }
 };
 
+export async function cancelOnboardingAuth(user: User) {
+  const currentUser = auth.currentUser;
+  if (!currentUser || currentUser.uid !== user.uid) throw new Error('The active account changed');
+
+  try {
+    await deleteUser(currentUser);
+  } catch (error) {
+    if (errorCode(error) !== 'auth/requires-recent-login') throw error;
+
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ login_hint: currentUser.email ?? '', prompt: 'select_account' });
+    const confirmed = await reauthenticateWithPopup(currentUser, provider).catch(error => {
+      const code = errorCode(error);
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return null;
+      throw error;
+    });
+    if (confirmed) {
+      if (confirmed.user.uid !== user.uid || auth.currentUser?.uid !== user.uid) {
+        throw new Error('The active account changed');
+      }
+      await deleteUser(currentUser);
+    }
+  }
+
+  // Avoid signing out a different account if the session changed during confirmation.
+  if (auth.currentUser && auth.currentUser.uid !== user.uid) throw new Error('The active account changed');
+  await logout();
+}
+
+function errorCode(error: unknown) {
+  return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
+}
+
 export const deleteUserAccountAuth = async () => {
   if (auth.currentUser) {
     try {
