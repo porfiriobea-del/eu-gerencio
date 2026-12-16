@@ -17,7 +17,7 @@ const mocks = {
  export const subscribeCustomers=cb=>{cb([]);return()=>{};};export const subscribeProducts=subscribeCustomers;
  export const importSupplierCatalog=async()=>0;export const adjustProductStock=async()=>{};
  export const updateSettings=async patch=>{globalThis.__settingsPatches.push(patch);};
- export const getSalesByDateRange=async()=>[];export const getSaleItems=async()=>[];export const getPurchasesByDateRange=async()=>[];export const deleteEntireAccountData=async()=>{};`,
+ export const getSalesByDateRange=async()=>[];export const getSaleItems=async()=>[];export const getPurchasesByDateRange=async()=>[];export const deleteEntireAccountData=async()=>{};export const resetStoreData=async options=>{globalThis.__resetCalls=(globalThis.__resetCalls||[]).concat([options]);return {sales:3,purchases:2,movements:5};};`,
  auth: 'export const deleteUserAccountAuth=async()=>{};export const getAccessToken=async()=>"token";',
  sheets:'export const exportToSheets=async()=>{};',
  exportUtils:'export const exportFullReportToCSV=()=>{};export const exportDailySalesAndSafetyStockToCSV=()=>{};',
@@ -28,11 +28,11 @@ const mocks = {
  supabase:'export const GOOGLE_SHEETS_WEBHOOK_URL="";export const getGoogleSheetsWebhookUrl=()=>"";export const setGoogleSheetsWebhookUrl=()=>{};export const testGoogleSheetsWebhook=async()=>({});export const getGoogleSheetsLogs=()=>[];export const clearGoogleSheetsLogs=()=>{};export const isGoogleSheetsWebhookEnabled=()=>false;export const setGoogleSheetsWebhookEnabled=()=>{};'
 };
 for(const name of ['ExportPeriodModal','ThemeSelectorDropdown','FeedbackSection']) mocks[name]=`export const ${name}=()=>null;`;
-await build({stdin:{contents:"export * from './src/lib/preferencesContext'; export * from './src/components/GlobalMovementHistory'; export {default as SettingsView} from './src/pages/SettingsView'; export {CatalogImportModal} from './src/components/CatalogImportModal'; export {PaymentSummary} from './src/components/PaymentSummary'; export {useCurrency} from './src/lib/useCurrency'; export {CardFeeSettingsSection} from './src/components/CardFeeSettingsSection';",resolveDir:new URL('..',import.meta.url).pathname,loader:'tsx'},bundle:true,packages:'external',platform:'node',format:'esm',jsx:'automatic',outfile:`${dir}/language.mjs`,plugins:[{name:'records',setup(b){
+await build({stdin:{contents:"export * from './src/lib/preferencesContext'; export * from './src/components/GlobalMovementHistory'; export {default as SettingsView} from './src/pages/SettingsView'; export {CatalogImportModal} from './src/components/CatalogImportModal'; export {PaymentSummary} from './src/components/PaymentSummary'; export {useCurrency} from './src/lib/useCurrency'; export {CardFeeSettingsSection} from './src/components/CardFeeSettingsSection'; export {PermissionsContext} from './src/lib/permissionsContext';",resolveDir:new URL('..',import.meta.url).pathname,loader:'tsx'},bundle:true,packages:'external',platform:'node',format:'esm',jsx:'automatic',outfile:`${dir}/language.mjs`,plugins:[{name:'records',setup(b){
  b.onResolve({filter:/.*/},args=>{const name=args.path.split('/').at(-1);return mocks[name]?{path:name,namespace:'mock-records'}:undefined;});
  b.onLoad({filter:/.*/,namespace:'mock-records'},args=>({contents:mocks[args.path],loader:'js'}));
 }}]});
-const {useCurrency,PaymentSummary,CardFeeSettingsSection,PreferencesProvider,usePreferences,GlobalMovementHistory,VOCABULARY,SettingsView,CatalogImportModal}=await import(pathToFileURL(`${dir}/language.mjs`));
+const {useCurrency,PaymentSummary,CardFeeSettingsSection,PreferencesProvider,usePreferences,GlobalMovementHistory,VOCABULARY,SettingsView,CatalogImportModal,PermissionsContext}=await import(pathToFileURL(`${dir}/language.mjs`));
 let prefs;
 function Controls(){prefs=usePreferences();return React.createElement('div',null,['technical','neutral','basic'].map(mode=>React.createElement('button',{key:mode,onClick:()=>prefs.setLanguageMode(mode)},mode)),React.createElement('output',null,`${prefs.languageMode}/${prefs.simpleViewMode}/${prefs.v('debt.balance')}`));}
 function setup(){return render(React.createElement(MemoryRouter,null,React.createElement(PreferencesProvider,null,React.createElement(Controls),React.createElement(GlobalMovementHistory))));}
@@ -183,4 +183,24 @@ test('dedicated reports page exposes filters and exports without settings or aut
  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,760));});assert.deepEqual(globalThis.__settingsPatches,[]);cleanup();
  }
  delete globalThis.__initialSettings;delete globalThis.__settingsPatches;
+});
+
+test('store reset exists in all three modes, follows mode changes, needs the typed word and stays owner-only',async()=>{
+ const keys=Object.keys(VOCABULARY.neutral).filter(key=>key.startsWith('reset.'));assert.ok(keys.length>=30);
+ for(const mode of ['technical','basic'])for(const key of keys)assert.ok(VOCABULARY[mode][key],`${mode} missing ${key}`);
+ assert.notEqual(VOCABULARY.basic['reset.title'],VOCABULARY.neutral['reset.title']);assert.notEqual(VOCABULARY.technical['reset.title'],VOCABULARY.neutral['reset.title']);
+ localStorage.setItem('app_lang_mode','neutral');let ui;
+ await act(async()=>{ui=render(React.createElement(MemoryRouter,null,React.createElement(PreferencesProvider,null,React.createElement(Controls),React.createElement(SettingsView))));});
+ for(const mode of ['technical','basic','neutral']){fireEvent.click(ui.getByRole('button',{name:mode}));assert.ok(ui.getByRole('heading',{name:VOCABULARY[mode]['reset.title']}));}
+ fireEvent.click(ui.getByRole('button',{name:VOCABULARY.neutral['reset.open']}));
+ const dialog=ui.getByRole('dialog',{name:VOCABULARY.neutral['reset.modalTitle']});assert.ok(dialog.textContent.includes(VOCABULARY.neutral['reset.keptList']));
+ const confirm=ui.getByRole('button',{name:VOCABULARY.neutral['reset.confirm']});assert.equal(confirm.disabled,true);
+ fireEvent.click(ui.getByLabelText(VOCABULARY.neutral['reset.productsKeep']));
+ fireEvent.change(ui.getByLabelText(/REINICIAR/),{target:{value:'reiniciar'}});assert.equal(confirm.disabled,false);
+ globalThis.__resetCalls=[];await act(async()=>{fireEvent.click(confirm);});
+ assert.deepEqual(globalThis.__resetCalls,[{products:'keep',customers:'zero'}]);
+ assert.ok(ui.getAllByRole('status').some(node=>node.textContent.includes(VOCABULARY.neutral['reset.done'])));
+ cleanup();
+ await act(async()=>{ui=render(React.createElement(MemoryRouter,null,React.createElement(PermissionsContext.Provider,{value:{role:'manager',isEmployee:false,isOwner:false,ready:true,canAccess:()=>true}},React.createElement(PreferencesProvider,null,React.createElement(SettingsView)))));});
+ assert.equal(ui.queryByRole('button',{name:VOCABULARY.neutral['reset.open']}),null);
 });

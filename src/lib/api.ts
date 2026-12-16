@@ -1011,6 +1011,23 @@ export const deleteEntireAccountData = async (): Promise<void> => {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('cloud-refresh'));
 };
 
+// ---------------------------------------------------------------------------
+// STORE RESET (keeps the account, store profile, settings and team)
+// ---------------------------------------------------------------------------
+export type StoreResetProducts = 'zero' | 'keep' | 'delete';
+export type StoreResetCustomers = 'zero' | 'delete';
+export interface StoreResetResult { sales?: number; purchases?: number; payments?: number; movements?: number; products?: number; customers?: number; }
+export const resetStoreData = async (options: { products: StoreResetProducts; customers: StoreResetCustomers }): Promise<StoreResetResult> => {
+  if (!auth.currentUser?.uid) throw new Error('Entre na sua conta para reiniciar os dados.');
+  if (!['zero', 'keep', 'delete'].includes(options.products) || !['zero', 'delete'].includes(options.customers)) throw new Error('Escolha o que fazer com produtos e clientes.');
+  requireOwner();
+  const token = await requestDeletionApproval([{ table: '*', id: 'reset' }]);
+  const { data, error } = await supabase.rpc('eu_reset_store_data', { owner_approval: token, products_mode: options.products, customers_mode: options.customers });
+  if (error) throw new Error(error.message);
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('cloud-refresh'));
+  return (data || {}) as StoreResetResult;
+};
+
 
 export const subscribePurchases = (callback: (purchases: Purchase[]) => void) => {
   const uid = getEffectiveOwnerId();

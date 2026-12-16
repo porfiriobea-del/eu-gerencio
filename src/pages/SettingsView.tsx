@@ -17,6 +17,7 @@ import { ExportPeriodModal } from '../components/ExportPeriodModal';
 import { ThemeSelectorDropdown } from '../components/ThemeSelectorDropdown';
 import { CardFeeSettingsSection } from '../components/CardFeeSettingsSection';
 import { FeedbackSection } from '../components/FeedbackSection';
+import { StoreResetSection } from '../components/StoreResetSection';
 import { Settings, Customer, Purchase, Product } from '../types';
 import { Save, DownloadCloud, AlertCircle, Calendar, RefreshCcw, Filter, CreditCard, Trash2, X, Mail, ExternalLink, ShieldCheck, Database, CheckCircle2, Clock, Globe, Type, Palette, Sparkles, Check, Target, Sun, Moon, ShoppingBag, FileSpreadsheet, ArrowDownLeft, ArrowUpRight, Wallet, Users, ShoppingCart, ChevronDown, ChevronUp, Camera, Image as ImageIcon, Printer, Package, Plus, KeyRound, Lock, UserCheck, Copy } from 'lucide-react';
 import { openWelcomeEmail, getGmailComposeUrl } from '../lib/emailNotification';
@@ -1864,6 +1865,11 @@ export default function SettingsView({reportsOnly=false}:{reportsOnly?:boolean})
           storeName={storeName || settings?.storeName}
           defaultContact={phone || settings?.phone}
         />
+      </div>
+
+      {/* Reiniciar dados do comércio (somente o dono, com PIN) */}
+      <div className="mb-6">
+        <StoreResetSection />
       </div>
 
       {/* Danger Zone: Exclusão de Conta */}
