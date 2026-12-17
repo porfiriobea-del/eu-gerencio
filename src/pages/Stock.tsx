@@ -13,7 +13,7 @@ import { CigarettePurchaseOptions } from '../components/CigarettePurchaseOptions
 import { StockLevelSuggestion } from '../components/StockLevelSuggestion';
 import { getReorderPoint } from '../lib/stockSuggestions';
 import { showToast, showActionError, ConfirmationTimeoutError } from '../lib/actionFeedback';
-import { getPackageUnits, getPurchasePackageUnits, getCigaretteFormats, CIGARETTE_UNITS, isValidStockQuantity } from '../lib/productUnits';
+import { getPackageUnits, getPurchasePackageUnits, getCigaretteFormats, CIGARETTE_UNITS, isValidStockQuantity, productSaleFormats } from '../lib/productUnits';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { deleteField } from '../lib/cloudStore';
@@ -21,8 +21,8 @@ import { subscribeProducts, updateProduct, adjustProductStock, addProduct, addMu
 import { reportUsage } from '../lib/usageReporting';
 import { getEffectiveOwnerId } from '../lib/api';
 import { ProductDuplicateDialog, type DuplicateDecision } from '../components/ProductDuplicateDialog';
-import { Product, Sale } from '../types';
-import { getAllCategories, saveCustomCategory } from '../lib/categories';
+import { Product, Sale, SaleFormat } from '../types';
+import { getAllCategories, saveCustomCategory, getSavedBusinessSector, sectorSuggestsFractionalSales } from '../lib/categories';
 import { useCigaretteSales } from '../lib/useCigaretteSales';
 import { Plus, Edit2, Trash2, Package, AlertTriangle, CheckCircle2, ShoppingBag, Calendar, ArrowUpRight, TrendingUp, Info, Tag, Check, X, RotateCcw, Sparkles, Camera, Image as ImageIcon, Clock, Flame, Percent, LayoutGrid, List, ChevronDown, ChevronUp, Minus, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { format, startOfMonth, subMonths } from 'date-fns';
@@ -240,28 +240,21 @@ export default function Stock() {
         return {
           ...prev,
           category: cat,
-          type: 'cigarro',
-          supplierPackageUnits: wasCigarette && prev.supplierPackageUnits === 5 ? 5 : 10,
-          purchaseForm: 'pacote',
-          unitsPerPackage: CIGARETTE_UNITS.pack,
-          stockUnit: 'carteira', // 1 maço = 10 carteiras; 1 carteira = 20 avulsos.
-          unitCost: prev.unitCost,
-          basePrice: wasCigarette ? Number(prev.priceUnit) || 0 : 0,
-          priceUnit: wasCigarette ? prev.priceUnit ?? '' : '',
-          pricePack: wasCigarette ? prev.pricePack ?? '' : '',
-          priceCart: wasCigarette ? prev.priceCart ?? '' : '',
-          priceHalfCart: wasCigarette ? prev.priceHalfCart ?? '' : '',
-          pricePackage: undefined,
-          purchaseTotalCost: wasCigarette ? prev.purchaseTotalCost : '',
-          safetyStock: Number(prev.safetyStock) > 2 ? prev.safetyStock : 2,
-          maxStock: Number(prev.maxStock) > 20 ? prev.maxStock : 20
+          ...cigaretteFields(prev),
+          sellsFractional: true,
+          saleFormats: wasCigarette && prev.saleFormats?.length ? prev.saleFormats : ['maco', 'unidade']
         };
       }
 
       const isBeverage = isBeverageCategory(cat);
       const keepPackage = isBeverage && sameBeverageGroup && !wasCigarette;
+      // Beverages suggest unit + fardo where fractional sales exist; other categories start with single units.
+      const saleState = keepPackage ? { sellsFractional: prev.sellsFractional, saleFormats: prev.saleFormats }
+        : isBeverage && cigaretteSales ? { sellsFractional: true, saleFormats: ['unidade', 'fardo'] as SaleFormat[] }
+        : { sellsFractional: prev.sellsFractional, saleFormats: ['unidade'] as SaleFormat[] };
       return {
         ...prev,
+        ...saleState,
         category: cat,
         type: 'comum',
         stockUnit: 'unidade',
@@ -276,6 +269,70 @@ export default function Stock() {
       };
     });
   };
+
+  // Cigarette fields: 1 maço = 10 carteiras; 1 carteira = 20 avulsos.
+  const cigaretteFields = (prev: any) => {
+    const wasCigarette = prev.type === 'cigarro';
+    return {
+      type: 'cigarro',
+      supplierPackageUnits: wasCigarette && prev.supplierPackageUnits === 5 ? 5 : 10,
+      purchaseForm: 'pacote',
+      unitsPerPackage: CIGARETTE_UNITS.pack,
+      stockUnit: 'carteira',
+      unitCost: prev.unitCost,
+      basePrice: wasCigarette ? Number(prev.priceUnit) || 0 : 0,
+      priceUnit: wasCigarette ? prev.priceUnit ?? '' : '',
+      pricePack: wasCigarette ? prev.pricePack ?? '' : '',
+      priceCart: wasCigarette ? prev.priceCart ?? '' : '',
+      priceHalfCart: wasCigarette ? prev.priceHalfCart ?? '' : '',
+      pricePackage: undefined,
+      purchaseTotalCost: wasCigarette ? prev.purchaseTotalCost : '',
+      safetyStock: Number(prev.safetyStock) > 2 ? prev.safetyStock : 2,
+      maxStock: Number(prev.maxStock) > 20 ? prev.maxStock : 20
+    };
+  };
+  const commonFields = (prev: any) => prev.type !== 'cigarro' ? {} : {
+    type: 'comum', stockUnit: 'unidade', purchaseForm: 'unidade', unitsPerPackage: 1,
+    basePrice: Number(prev.priceUnit) || Number(prev.basePrice) || 0, purchaseTotalCost: '',
+    pricePackage: undefined, priceUnit: undefined, pricePack: undefined, priceCart: undefined, priceHalfCart: undefined
+  };
+  const formSaleFormats: SaleFormat[] = formData.saleFormats?.length ? formData.saleFormats : (formData.sellsFractional ? [] : ['unidade']);
+  const formSellsUnit = formSaleFormats.includes('unidade');
+  const formSellsPackage = formData.type !== 'cigarro' && formSaleFormats.some(f => f === 'pacote' || f === 'fardo');
+  const formIsFractional = formData.type === 'cigarro' || !!formData.sellsFractional;
+  // Service shops never see the question; a product that is already fractional keeps it editable anywhere.
+  const showSaleQuestion = cigaretteSales || formData.type === 'cigarro' || formSaleFormats.some(f => f !== 'unidade');
+  const setSellsFractional = (yes: boolean) => setFormData((prev: any) => yes
+    ? { ...prev, sellsFractional: true, saleFormats: prev.saleFormats?.length ? prev.saleFormats : ['unidade'] }
+    : { ...prev, ...commonFields(prev), sellsFractional: false, saleFormats: ['unidade'] });
+  const toggleSaleFormat = (format: SaleFormat, on: boolean) => setFormData((prev: any) => {
+    const current: SaleFormat[] = prev.saleFormats || [];
+    const withUnit = current.includes('unidade');
+    if (format === 'maco') {
+      if (on) return { ...prev, category: /\bcigarros?\b/.test(normalizeCategory(prev.category)) ? prev.category : 'Cigarros', ...cigaretteFields(prev),
+        sellsFractional: true, saleFormats: ['maco', ...(withUnit ? ['unidade'] : [])] };
+      return { ...prev, ...commonFields(prev), saleFormats: withUnit ? ['unidade'] : [] };
+    }
+    if (format === 'unidade') {
+      const next: SaleFormat[] = on ? [...current.filter(f => f !== 'unidade'), 'unidade'] : current.filter(f => f !== 'unidade');
+      return { ...prev, saleFormats: next, ...(!on && prev.type === 'cigarro' ? { priceUnit: '', basePrice: 0 } : {}) };
+    }
+    if (!on) return { ...prev, saleFormats: current.filter(f => f !== format) };
+    // One closed package per product: pacote or fardo/caixa, using the quantity informed for purchases.
+    const base = { ...prev, ...commonFields(prev) };
+    const previousUnits = Number(base.unitsPerPackage);
+    const units = Number.isSafeInteger(previousUnits) && previousUnits > 1 ? previousUnits : (format === 'fardo' ? 6 : 12);
+    const totalCost = parseFloat(base.purchaseTotalCost);
+    return {
+      ...base,
+      purchaseForm: format,
+      unitsPerPackage: units,
+      unitCost: !isNaN(totalCost) && totalCost > 0 ? totalCost / units : base.unitCost,
+      pricePackage: base.pricePackage ?? (Number(base.basePrice) > 0 ? Number((Number(base.basePrice) * units).toFixed(2)) : undefined),
+      sellsFractional: true,
+      saleFormats: [...current.filter(f => f === 'unidade'), format]
+    };
+  });
 
   const openModal = (product?: Product) => {
     setProductSaveError(null);
@@ -305,6 +362,8 @@ export default function Stock() {
         promoPrice: product.promoPrice !== undefined ? product.promoPrice : '',
         promoDiscountPercent: product.promoDiscountPercent !== undefined ? product.promoDiscountPercent : '',
         promoNotes: product.promoNotes || '',
+        saleFormats: productSaleFormats(product),
+        sellsFractional: productSaleFormats(product).some(f => f !== 'unidade'),
       });
       setEditingId(product.id!);
     } else {
@@ -324,7 +383,10 @@ export default function Stock() {
         hasPromoSuggestion: false,
         promoPrice: '',
         promoDiscountPercent: '',
-        promoNotes: ''
+        promoNotes: '',
+        saleFormats: ['unidade'],
+        // Suggested by the sector (mercearia and bar start with Sim); the merchant can change it.
+        sellsFractional: cigaretteSales && sectorSuggestsFractionalSales(getSavedBusinessSector())
       });
       setEditingId(null);
     }
@@ -344,6 +406,12 @@ export default function Stock() {
     const initStockNum = Number(formData.initialStock !== undefined ? formData.initialStock : stockNum);
     const unitsPkg = getPackageUnits(formData);
     if(formData.type!=='cigarro'&&(!Number.isSafeInteger(Number(formData.unitsPerPackage))||Number(formData.unitsPerPackage)<1)){showToast(v('purchase.invalidUnits'),'error');return;}
+    const saleFormats: SaleFormat[] = formData.type === 'cigarro' ? ['maco', ...(formSellsUnit ? ['unidade' as const] : [])]
+      : formIsFractional ? formSaleFormats.filter(f => f !== 'maco') : ['unidade'];
+    if (!saleFormats.length) { const message = v('saleFormats.required', 'Marque pelo menos uma forma de venda.'); setProductSaveError({ message, detail: '' }); showToast(message, 'error'); return; }
+    if (formData.type !== 'cigarro' && saleFormats.some(f => f === 'pacote' || f === 'fardo') && unitsPkg <= 1) {
+      const message = v('saleFormats.packageUnits', 'Para vender por pacote ou fardo/caixa, informe quantas unidades vêm na embalagem (mais de 1).'); setProductSaveError({ message, detail: '' }); showToast(message, 'error'); return;
+    }
     if (!(formData.type === 'cigarro' ? isValidStockQuantity(stockNum) && isValidStockQuantity(initStockNum) : Number.isSafeInteger(stockNum) && stockNum >= 0 && Number.isSafeInteger(initStockNum) && initStockNum >= 0)) {
       alert('Informe um estoque válido: cigarros em carteiras (incrementos de 0,05), demais produtos em unidades inteiras.');
       return;
@@ -370,8 +438,10 @@ export default function Stock() {
       initialStockDate: formData.initialStockDate || format(new Date(), 'yyyy-MM-dd'),
       dailyAverageSales: Number(formData.dailyAverageSales) || 0,
       replacementDays: Number(formData.replacementDays) || 0,
-      basePrice: Number(formData.basePrice) || 0
+      basePrice: Number(formData.basePrice) || 0,
+      saleFormats
     };
+    delete payload.sellsFractional;
 
     const referenceCost = String(formData.purchaseTotalCost ?? '').trim();
     if(referenceCost!=='') {
@@ -1847,24 +1917,40 @@ export default function Stock() {
                   )}
                 </div>
                 
-                <div>
-                  <label className="block text-sm font-medium text-foreground mb-1">Tipo</label>
-                  <select 
-                    value={formData.type} 
-                    onChange={e => {
-                      const newType = e.target.value as 'comum' | 'cigarro';
-                      if (newType === 'cigarro') {
-                        handleCategoryChange('Cigarros');
-                      } else {
-                        setFormData({...formData, type: newType});
-                      }
-                    }} 
-                    className="w-full border border-border p-2.5 rounded-lg bg-surface text-foreground cursor-pointer"
-                  >
-                    <option value="comum">Comum (Geral)</option>
-                    {(cigaretteSales || formData.type === 'cigarro') && <option value="cigarro">Cigarro (Venda fracionada/maço)</option>}
-                  </select>
+                {showSaleQuestion && (
+                <div role="group" aria-labelledby="sale-formats-question" className="col-span-1 sm:col-span-2 rounded-xl border border-border p-3 space-y-3">
+                  <p id="sale-formats-question" className="text-sm font-medium text-foreground">{v('saleFormats.question', 'Você vende em valores diversificados/fracionados?')}</p>
+                  <div className="flex gap-2" role="radiogroup" aria-label={v('saleFormats.question', 'Você vende em valores diversificados/fracionados?')}>
+                    {[{ value: true, label: v('saleFormats.yes', 'Sim') }, { value: false, label: v('saleFormats.no', 'Não') }].map(option => (
+                      <label key={String(option.value)} className={`flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold ${formIsFractional === option.value ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-foreground hover:bg-muted'}`}>
+                        <input type="radio" name="sells-fractional" className="sr-only" checked={formIsFractional === option.value} onChange={() => setSellsFractional(option.value)} />
+                        {option.label}
+                      </label>
+                    ))}
+                  </div>
+                  {formIsFractional && (
+                    <div className="space-y-2">
+                      <p className="text-xs font-semibold text-foreground">{v('saleFormats.how', 'Como você vende? Pode marcar mais de uma opção.')}</p>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {(['unidade', 'pacote', 'fardo', 'maco'] as SaleFormat[]).map(saleFormat => {
+                          const checked = saleFormat === 'maco' ? formData.type === 'cigarro' : formSaleFormats.includes(saleFormat);
+                          const fallback = { unidade: 'Unidade avulsa', pacote: 'Pacote', fardo: 'Fardo / Caixa', maco: 'Maço (para cigarro)' }[saleFormat];
+                          return (
+                            <label key={saleFormat} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${checked ? 'border-primary bg-palette-1/60' : 'border-border'}`}>
+                              <input type="checkbox" checked={checked} onChange={e => toggleSaleFormat(saleFormat, e.target.checked)} className="h-4 w-4 shrink-0" />
+                              <span>{v(`saleFormats.${saleFormat}`, fallback)}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                      <details className="text-xs text-muted-foreground">
+                        <summary className="cursor-pointer font-medium text-foreground">{v('saleFormats.helpTitle', 'Como funciona?')}</summary>
+                        <p className="mt-1">{v('saleFormats.help', 'Pacote e fardo/caixa usam a quantidade que vem na embalagem, informada na compra. Cada produto tem um tamanho de embalagem fechada. Maço é para cigarro: libera os preços de maço, carteira, meia carteira e avulso. Só as opções marcadas aparecem no Caixa.')}</p>
+                      </details>
+                    </div>
+                  )}
                 </div>
+                )}
 
                 <div className="col-span-1">
                   <div className="flex items-center justify-between mb-1">
@@ -1949,7 +2035,7 @@ export default function Stock() {
                         { field: 'priceCart', label: 'Preço da Carteira', detail: '1 carteira fechada' },
                         { field: 'priceHalfCart', label: 'Preço da Meia Carteira', detail: '10 cigarros — 0,5 carteira' },
                         { field: 'priceUnit', label: 'Preço da Unidade Avulsa', detail: '1 cigarro — 0,05 carteira' }
-                      ].map(option => (
+                      ].filter(option => option.field !== 'priceUnit' || formSellsUnit).map(option => (
                         <div key={option.field} className="rounded-lg border border-border bg-surface p-3">
                           <label htmlFor={`cigarette-${option.field}`} className="block text-xs font-bold text-foreground">
                             {option.label} ({currencySymbol})
@@ -2010,6 +2096,13 @@ export default function Stock() {
 
                           setFormData((prev: any) => ({
                             ...prev, 
+                            saleFormats: (() => {
+                              const formats: SaleFormat[] = prev.saleFormats || ['unidade'];
+                              const sellsPackageNow = formats.some(f => f === 'pacote' || f === 'fardo');
+                              const rest = formats.filter(f => f !== 'pacote' && f !== 'fardo');
+                              if (newForm === 'unidade') return rest.length ? rest : ['unidade'];
+                              return sellsPackageNow ? [...rest, newForm] : formats;
+                            })(),
                             purchaseForm: newForm,
                             unitsPerPackage: defaultUnits,
                             unitCost: newUnitCost,
@@ -2225,7 +2318,7 @@ export default function Stock() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-bold text-foreground mb-1">
-                        Preço de Venda da Unidade Avulsa ({currencySymbol}) *
+                        {formSellsUnit ? 'Preço de Venda da Unidade Avulsa' : v('saleFormats.unitReference', 'Preço de referência da unidade')} ({currencySymbol}) *
                       </label>
                       <div className="relative">
                         <span className="absolute left-3 top-2.5 text-xs font-bold text-muted-foreground">{currencySymbol}</span>
@@ -2252,7 +2345,7 @@ export default function Stock() {
                         />
                       </div>
                       <span className="text-[11px] text-muted-foreground mt-0.5 block">
-                        Valor cobrado ao cliente por cada unidade avulsa
+                        {formSellsUnit ? 'Valor cobrado ao cliente por cada unidade avulsa' : v('saleFormats.unitReferenceHelp', 'Usado para calcular o lucro e o preço da embalagem. Não aparece no Caixa.')}
                       </span>
                     </div>
 
@@ -2303,7 +2396,7 @@ export default function Stock() {
                 )}
 
                 {/* Preço de Venda e Sugestão do Fardo/Pacote Fechado */}
-                {formData.type !== 'cigarro' && formUnitsPerPackage > 1 && (
+                {formSellsPackage && formUnitsPerPackage > 1 && (
                   <div className="col-span-1 sm:col-span-2 p-4 rounded-xl bg-palette-1/60 border border-primary/30 space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-b border-primary/20 pb-2">
                       <div>
@@ -2395,7 +2488,7 @@ export default function Stock() {
                     </div>
 
                     <p className="text-xs text-muted-foreground pt-1">
-                      🛒 <strong>Venda Flexível no Caixa (PDV):</strong> O atendente poderá vender tanto a <strong>unidade avulsa</strong> (eliminando 1 unidade no estoque) quanto o <strong>fardo fechado</strong> (eliminando {formData.unitsPerPackage} unidades no estoque com o preço especial de fardo).
+                      {formSellsUnit ? <>🛒 <strong>Venda Flexível no Caixa (PDV):</strong> O atendente poderá vender tanto a <strong>unidade avulsa</strong> (eliminando 1 unidade no estoque) quanto o <strong>fardo fechado</strong> (eliminando {formData.unitsPerPackage} unidades no estoque com o preço especial de fardo).</> : <>🛒 <strong>No Caixa:</strong> vende só o <strong>{formData.purchaseForm === 'fardo' ? 'fardo fechado' : 'pacote fechado'}</strong> (baixa {formData.unitsPerPackage} unidades do estoque).</>}
                     </p>
                   </div>
                 )}
@@ -2980,7 +3073,7 @@ export default function Stock() {
                 onApply={values => { setFormData((previous: any) => ({...previous, ...values})); showToast(v('suggestion.applied')); }}
               />
 
-              {productSaveError&&<div role="alert" className="mt-4 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950/30 dark:text-red-200"><p>{productSaveError.message}</p><details className="mt-2"><summary className="cursor-pointer font-semibold">{v('stock.saveDetails')}</summary><p className="mt-2 whitespace-pre-wrap break-words">{productSaveError.detail}</p></details></div>}
+              {productSaveError&&<div role="alert" className="mt-4 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950/30 dark:text-red-200"><p>{productSaveError.message}</p>{productSaveError.detail&&<details className="mt-2"><summary className="cursor-pointer font-semibold">{v('stock.saveDetails')}</summary><p className="mt-2 whitespace-pre-wrap break-words">{productSaveError.detail}</p></details>}</div>}
               <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 mt-8 pt-4 border-t border-border">
                 {editingId ? (
                   <button 
@@ -3561,7 +3654,11 @@ export default function Stock() {
             unitsPerPackage: isCigarette ? 10 : draft.unitsPerPackage || 1,
             purchaseForm: isCigarette ? 'pacote' : draft.purchaseForm || 'unidade',
             barcode: draft.barcode || '',
-            imageUrl: draft.imageUrl || ''
+            imageUrl: draft.imageUrl || '',
+            ...(() => {
+              const formats: SaleFormat[] = cigaretteSales ? productSaleFormats({ type: isCigarette ? 'cigarro' : 'comum', unitsPerPackage: isCigarette ? 10 : draft.unitsPerPackage || 1, purchaseForm: isCigarette ? 'pacote' : draft.purchaseForm || 'unidade', priceUnit: Number(draft.basePrice) || 0 }) : ['unidade'];
+              return { saleFormats: formats, sellsFractional: formats.some(f => f !== 'unidade') };
+            })()
           }));
         }}
       />

@@ -3,6 +3,9 @@ export type PriceField = 'basePrice' | 'pricePackage' | 'pricePack' | 'priceCart
 export interface PriceChange {field:PriceField;oldPrice:number;newPrice:number;}
 export interface PriceReview {id:string;oldCost:number;newCost:number;changePercent:number;prices:PriceChange[];createdAt:number;}
 
+/** Sale formats chosen in the product form. 'maco' marks cigarettes (maço, carteira, meia and avulso prices). */
+export type SaleFormat = 'unidade' | 'pacote' | 'fardo' | 'maco';
+
 export interface Product {
   supplierPackageCost?: number; // Reference price for the configured supplier package; independent of FIFO lots.
   id?: string;
@@ -19,6 +22,7 @@ export interface Product {
   unitsPerPackage: number;
   supplierPackageUnits?: 5 | 10; // Cigarette purchase packaging; sale pack remains 10 carteiras.
   fifoLots?: FifoLot[];
+  saleFormats?: SaleFormat[]; // How the shop sells it at the register; missing means the legacy rule (unit + package when unitsPerPackage > 1).
   initialUnitCost?: number;
   lastCost?: number; // Effective unit cost of the most recent receipt; never the weighted average.
   pendingPriceReview?: PriceReview | null;

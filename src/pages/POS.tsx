@@ -15,7 +15,7 @@ import { calculatePayment } from '../lib/paymentFees';
 import { rankProductsBySales } from '../lib/productSalesRanking';
 import { CartDrawer, type CartItem } from '../components/CartDrawer';
 import { showToast, showActionError } from '../lib/actionFeedback';
-import { getCigaretteFormats, getPackageUnits, calculateStockUpdates } from '../lib/productUnits';
+import { getCigaretteFormats, getPackageUnits, calculateStockUpdates, sellsUnit, sellsPackage } from '../lib/productUnits';
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { 
   subscribeProducts, getProductSalesTotals,
@@ -565,6 +565,7 @@ export default function POS() {
         </div>
         <QuickProducts products={availableProducts} totals={salesTotals} favorites={shortcuts.favorites} recent={shortcuts.recent} onFavorite={shortcuts.toggleFavorite} onChoose={product=>{
           if(product.type==='cigarro')setQuickProduct(product);
+          else if (!sellsUnit(product) && sellsPackage(product)) addToCart(product, `${product.purchaseForm === 'fardo' ? 'Fardo' : 'Pacote'} (${product.unitsPerPackage} un.)`, product.pricePackage !== undefined ? product.pricePackage : Number((product.basePrice * product.unitsPerPackage).toFixed(2)), product.unitsPerPackage);
           else addToCart(product, 'Unidade', product.hasPromoSuggestion && product.promoPrice ? product.promoPrice : product.basePrice, 1);
         }}/>
         <div role="region" aria-label={v('pos.products','Produtos para venda')} className="grid grid-cols-1 min-[560px]:grid-cols-2 md:grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4 overflow-y-auto pb-24">
@@ -654,7 +655,7 @@ export default function POS() {
                 ) : getPackageUnits(p) > 1 ? (
                   <div className="flex flex-col gap-1.5">
                     {/* Venda de Unidade Avulsa - Deduz APENAS 1 unidade no estoque */}
-                    <button 
+                    {sellsUnit(p) && <button 
                       onClick={() => addToCart(p, 'Unidade Avulsa', p.basePrice, 1)} 
                       disabled={p.stock < 1}
                       className="w-full text-left text-xs px-2.5 py-2 bg-muted/60 hover:bg-palette-1 border border-border hover:border-primary/40 rounded-lg flex items-center justify-between transition-colors disabled:opacity-40 cursor-pointer"
@@ -664,10 +665,10 @@ export default function POS() {
                         <span className="text-[10px] text-muted-foreground">baixa 1 un.</span>
                       </div>
                       <span className="font-bold text-primary text-sm">{formatMoney(p.basePrice)}</span>
-                    </button>
+                    </button>}
 
                     {/* Venda de Fardo/Pacote Fechado - Deduz unitsPerPackage unidades no estoque */}
-                    {(() => {
+                    {sellsPackage(p) && (() => {
                       const fardoPrice = p.pricePackage !== undefined ? p.pricePackage : Number((p.basePrice * p.unitsPerPackage).toFixed(2));
                       return (
                         <button 
@@ -688,7 +689,7 @@ export default function POS() {
                       );
                     })()}
                     {/* Venda com Preço Promocional se ativo */}
-                    {p.hasPromoSuggestion && p.promoPrice && (
+                    {sellsUnit(p) && p.hasPromoSuggestion && p.promoPrice && (
                       <button 
                         onClick={() => addToCart(
                           p, 

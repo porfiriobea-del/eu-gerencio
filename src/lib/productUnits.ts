@@ -1,5 +1,5 @@
 import { moneyLocale } from './currency';
-import type { Product } from '../types';
+import type { Product, SaleFormat } from '../types';
 
 export const CIGARETTE_UNITS = { unit: 0.05, halfCart: 0.5, cart: 1, pack: 10 } as const;
 
@@ -10,6 +10,22 @@ export function getPackageUnits(product: Pick<Product, 'type' | 'unitsPerPackage
 /** Supplier half packs do not redefine the POS sale pack. */
 export function getPurchasePackageUnits(product: Pick<Product, 'type' | 'unitsPerPackage' | 'supplierPackageUnits'>): number {
   return product.type === 'cigarro' ? product.supplierPackageUnits === 5 ? 5 : 10 : getPackageUnits(product);
+}
+
+type SaleFormatProduct = Pick<Product, 'type' | 'unitsPerPackage' | 'purchaseForm'> & Partial<Pick<Product, 'saleFormats' | 'priceUnit'>>;
+
+/** Sale formats offered at the register. Products saved before this choice keep the legacy rule. */
+export function productSaleFormats(product: SaleFormatProduct): SaleFormat[] {
+  if (product.type === 'cigarro') return Number(product.priceUnit) > 0 ? ['maco', 'unidade'] : ['maco'];
+  const chosen = (product.saleFormats || []).filter(format => format === 'unidade' || format === 'pacote' || format === 'fardo');
+  if (product.saleFormats?.length) return chosen;
+  return Math.max(1, Number(product.unitsPerPackage) || 1) > 1 ? ['unidade', product.purchaseForm === 'fardo' ? 'fardo' : 'pacote'] : ['unidade'];
+}
+export function sellsUnit(product: SaleFormatProduct): boolean {
+  return product.type === 'cigarro' || productSaleFormats(product).includes('unidade');
+}
+export function sellsPackage(product: SaleFormatProduct): boolean {
+  return product.type !== 'cigarro' && getPackageUnits(product) > 1 && productSaleFormats(product).some(format => format === 'pacote' || format === 'fardo');
 }
 
 export function getCigaretteFormats(product: Pick<Product, 'basePrice' | 'priceUnit' | 'priceHalfCart' | 'priceCart' | 'pricePack'>) {

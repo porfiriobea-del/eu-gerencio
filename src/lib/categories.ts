@@ -138,13 +138,17 @@ export function saveBusinessSector(sectorId: string) {
 }
 
 /**
- * Fractional cigarette sales (maço, carteira, meia, avulso) belong to shops that sell consumer goods,
- * such as bancas, mercearias and bares. Service and general-retail shops do not get the cigarette type
- * for new products. Products already registered as cigarettes keep working everywhere.
+ * Fractional and diversified sales (avulso, pacote, fardo/caixa, maço de cigarro) belong to shops that sell goods.
+ * Service shops do not see the question in the product form. Products already registered keep working everywhere.
  */
-export const SECTORS_WITHOUT_CIGARETTE_SALES = ['servicos', 'varejo_geral'];
+export const SECTORS_WITHOUT_CIGARETTE_SALES = ['servicos'];
 export function sectorSellsCigarettes(sector: string = businessSector): boolean {
   return !SECTORS_WITHOUT_CIGARETTE_SALES.includes(sector);
+}
+/** Initial answer for a new product, suggested by the sector; the merchant can change it. */
+export const SECTORS_SUGGESTING_FRACTIONAL_SALES = ['mercearia', 'bar_lanchonete'];
+export function sectorSuggestsFractionalSales(sector: string = businessSector): boolean {
+  return SECTORS_SUGGESTING_FRACTIONAL_SALES.includes(sector);
 }
 export function getCustomCategories(): string[] { return [...customCategories]; }
 export function setCustomCategories(categories: string[]): string[] {

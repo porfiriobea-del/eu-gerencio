@@ -14,6 +14,7 @@ before(async()=>{
  await db.exec(migration);await db.exec(migration);
  await db.exec(await readFile(new URL('../supabase/migrations/20261023_fifo_costs.sql',import.meta.url),'utf8')); await db.exec(await readFile(new URL('../supabase/migrations/20261023_fifo_costs.sql',import.meta.url),'utf8'));
  const merges=await readFile(new URL('../supabase/migrations/20261021_owner_product_merges.sql',import.meta.url),'utf8');await db.exec(merges);await db.exec(merges);
+ const saleFormats=await readFile(new URL('../supabase/migrations/20261216_sale_formats.sql',import.meta.url),'utf8');await db.exec(saleFormats);await db.exec(saleFormats);
  await user('owner');await apply([op('store_settings','owner',{ownerId:'owner',storeName:'Loja',dailyGoal:100,enableCardFees:true,pixRate:.49,creditCardRate:3.5,passCardFeeToCustomer:true,cardFeeCalculationMode:'surcharge'}),op('products','p',{ownerId:'owner',name:'Produto',type:'comum',stock:10,unitCost:3,basePrice:5,unitsPerPackage:6}),op('products','c',{ownerId:'owner',name:'Cigarro',type:'cigarro',stockUnit:'carteira',stock:2,unitCost:10,priceCart:20,priceHalfCart:11,priceUnit:2,pricePack:180,unitsPerPackage:10}),op('customers','customer',{ownerId:'owner',name:'Cliente',totalDebt:20})]);
  for(const [id,role]of [['staff','Operador de Caixa'],['manager','Gerente de Loja']]){
   await user('owner');await apply([op('employees',id+'-record',{ownerId:'owner',name:id,email:id+'@test.invalid',role,pin:'6248',isActive:true,mustChangePin:false}),op('team_invitations','invite-'+id,{ownerId:'owner',email:id+'@test.invalid',name:id,role,status:'pending'})]);
@@ -32,6 +33,10 @@ test('staff raw reads do not expose costs, fees or other employee PINs; safe pro
  await assert.rejects(apply([op('products','p',{unitCost:0},'update')]),/Permission denied/);
  await assert.rejects(rpc('eu_apply_changes_internal',['[]','[]','bypass']),/permission denied/);
  await assert.rejects(rpc('eu_set_owner_pin',['owner','5739','']),/Owner required/);
+ // The register shows only the sale formats the owner chose (unidade, pacote, fardo, maço).
+ await user('owner');await apply([op('products','p',{saleFormats:['unidade','fardo']},'update')]);
+ await user('staff');const withFormats=(await rpc('eu_staff_read',['owner','eu_products','products',null,'[]',0])).find(row=>row.id==='p');
+ assert.deepEqual(withFormats.data.saleFormats,['unidade','fardo']);assert.equal(withFormats.data.unitCost,undefined);
 });
 test('staff shift starts once, sale deducts exact fractions and records true internal cost without exposing it',async()=>{
  await user('staff');const first=await rpc('eu_shift_action',['owner','start','staff-record']),second=await rpc('eu_shift_action',['owner','start','staff-record']);assert.equal(first.id,second.id);

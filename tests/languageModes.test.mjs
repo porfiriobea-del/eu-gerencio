@@ -205,3 +205,12 @@ test('store reset exists in all three modes, follows mode changes, needs the typ
  await act(async()=>{ui=render(React.createElement(MemoryRouter,null,React.createElement(PermissionsContext.Provider,{value:{role:'manager',isEmployee:false,isOwner:false,ready:true,canAccess:()=>true}},React.createElement(PreferencesProvider,null,React.createElement(SettingsView)))));});
  assert.equal(ui.queryByRole('button',{name:VOCABULARY.neutral['reset.open']}),null);
 });
+
+test('sale-format question and options exist in all three modes, with the merchant wording in neutral',()=>{
+ const keys=Object.keys(VOCABULARY.neutral).filter(key=>key.startsWith('saleFormats.'));assert.equal(keys.length,14);
+ for(const mode of ['technical','basic'])for(const key of keys)assert.ok(VOCABULARY[mode][key],`${mode} missing ${key}`);
+ assert.equal(VOCABULARY.neutral['saleFormats.question'],'Você vende em valores diversificados/fracionados?');
+ assert.notEqual(VOCABULARY.basic['saleFormats.question'],VOCABULARY.neutral['saleFormats.question']);
+ assert.notEqual(VOCABULARY.technical['saleFormats.question'],VOCABULARY.neutral['saleFormats.question']);
+ for(const mode of ['technical','neutral','basic'])assert.doesNotMatch(VOCABULARY[mode]['saleFormats.help'],/undefined/);
+});

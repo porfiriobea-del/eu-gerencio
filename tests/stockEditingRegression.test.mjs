@@ -12,10 +12,10 @@ const {MemoryRouter}=await import('react-router-dom');
 const {render,act,fireEvent,cleanup}=await import('@testing-library/react');
 const dir=await mkdtemp(new URL('../node_modules/stock-edit-regression-',import.meta.url));
 const mocks={
- api:`export const subscribeProducts=cb=>{globalThis.__stockRefresh=cb;cb([globalThis.__stockProduct]);return()=>{};};export const subscribeTodaySales=cb=>{cb([]);return()=>{};};export const updateProduct=async(id,data)=>{globalThis.__stockSaveCalls=(globalThis.__stockSaveCalls||0)+1;await globalThis.__stockPending;if(globalThis.__stockFailure)throw globalThis.__stockFailure;globalThis.__stockSaved={id,data};};export const getProductDuplicates=async()=>[];export const adjustProductStock=async()=>{};export const addProduct=async()=>{};export const addMultipleProducts=async()=>{};export const deleteProduct=async()=>{};export const deleteMultipleProducts=async()=>{};export const recordMovement=async()=>{};export const mergeProducts=async()=>{};export const getEffectiveOwnerId=()=> 'owner';`,
+ api:`export const subscribeProducts=cb=>{globalThis.__stockRefresh=cb;cb([globalThis.__stockProduct]);return()=>{};};export const subscribeTodaySales=cb=>{cb([]);return()=>{};};export const updateProduct=async(id,data)=>{globalThis.__stockSaveCalls=(globalThis.__stockSaveCalls||0)+1;await globalThis.__stockPending;if(globalThis.__stockFailure)throw globalThis.__stockFailure;globalThis.__stockSaved={id,data};};export const getProductDuplicates=async()=>[];export const adjustProductStock=async()=>{};export const addProduct=async data=>{globalThis.__stockAdded=data;};export const addMultipleProducts=async()=>{};export const deleteProduct=async()=>{};export const deleteMultipleProducts=async()=>{};export const recordMovement=async()=>{};export const mergeProducts=async()=>{};export const getEffectiveOwnerId=()=> 'owner';`,
  preferencesContext:`export const usePreferences=()=>({languageMode:globalThis.__stockMode||'neutral',isBasicMode:false,simpleViewMode:false,v:(key,fallback)=>fallback||key,entityName:plural=>plural?'Produtos':'Produto'});`,
  permissionsContext:`export const usePermissions=()=>({isOwner:true});`,
- categories:`export const getAllCategories=()=>['Cigarros','Diversos','Bebidas'];export const saveCustomCategory=()=>{};`,
+ categories:`export const getAllCategories=()=>['Cigarros','Diversos','Bebidas'];export const saveCustomCategory=()=>{};export const getSavedBusinessSector=()=>globalThis.__sector||'mercearia';export const sectorSuggestsFractionalSales=sector=>['mercearia','bar_lanchonete'].includes(sector);`,
  useCigaretteSales:`export const useCigaretteSales=()=>globalThis.__cigaretteSales!==false;`,
  cloudStore:`export const deleteField=()=>({deleted:true});`,
  usageReporting:`export const reportUsage=()=>{};`,
@@ -29,7 +29,7 @@ for(const name of ['CostPriceReview','ProductCosts','ReplenishmentDuplicates','P
 }
 await build({stdin:{contents:"export {default as Stock} from './src/pages/Stock';",resolveDir:process.cwd()},bundle:true,packages:'external',platform:'node',format:'esm',jsx:'automatic',outfile:`${dir}/stock.mjs`,plugins:[{name:'mock',setup(b){b.onResolve({filter:/^react$/},()=>({path:'react',external:true}));b.onResolve({filter:/.*/},a=>{const name=a.path.split('/').at(-1);return mocks[name]?{path:name,namespace:'mock'}:undefined;});b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:mocks[a.path],loader:'js'}));}}]});
 const {Stock}=await import(pathToFileURL(`${dir}/stock.mjs`));
-afterEach(()=>{cleanup();localStorage.clear();delete globalThis.__stockProduct;delete globalThis.__stockSaved;delete globalThis.__stockMode;delete globalThis.__stockRefresh;delete globalThis.__stockFailure;delete globalThis.__stockPending;delete globalThis.__stockSaveCalls;delete globalThis.__cigaretteSales;});
+afterEach(()=>{cleanup();localStorage.clear();delete globalThis.__stockProduct;delete globalThis.__stockSaved;delete globalThis.__stockMode;delete globalThis.__stockRefresh;delete globalThis.__stockFailure;delete globalThis.__stockPending;delete globalThis.__stockSaveCalls;delete globalThis.__cigaretteSales;delete globalThis.__sector;delete globalThis.__stockAdded;});
 after(async()=>{await rm(dir,{recursive:true,force:true});dom.window.close();});
 async function setup(type,overrides={}){
  globalThis.__stockProduct={id:'p1',name:'Produto ORIGINAL',type,stockUnit:type==='cigarro'?'carteira':'unidade',category:type==='cigarro'?'Cigarros':'Diversos',stock:type==='cigarro'?33.1:4,initialStock:4,safetyStock:0,maxStock:50,unitCost:1,basePrice:2,priceCart:5,purchaseForm:type==='cigarro'?'pacote':'unidade',unitsPerPackage:type==='cigarro'?10:1,supplierPackageUnits:10,createdAt:1,dailyAverageSales:0,replacementDays:3,...overrides};
@@ -98,24 +98,52 @@ async function openNewProduct(){
  globalThis.__stockProduct={id:'p1',name:'Produto ORIGINAL',type:'comum',stockUnit:'unidade',category:'Diversos',stock:4,initialStock:4,safetyStock:0,maxStock:50,unitCost:1,basePrice:2,purchaseForm:'unidade',unitsPerPackage:1,createdAt:1,dailyAverageSales:0,replacementDays:3};
  let ui;await act(async()=>{ui=render(React.createElement(MemoryRouter,null,React.createElement(Stock)));});
  await act(async()=>fireEvent.click(ui.getAllByRole('button',{name:/Novo Produto/})[0]));
- const type=ui.getByDisplayValue('Comum (Geral)');
  const category=ui.getByText('Categoria *').closest('.col-span-1').querySelector('select');assert.ok([...category.options].some(option=>option.value==='Cigarros'));
- return {ui,type,category};
+ return {ui,category};
 }
-const optionValues=select=>[...select.options].map(option=>option.value);
-test('service shops do not offer fractional cigarettes for new products, even with a cigarette category',async()=>{
- globalThis.__cigaretteSales=false;const {ui,type,category}=await openNewProduct();
- assert.deepEqual(optionValues(type),['comum']);
+const QUESTION='Você vende em valores diversificados/fracionados?';
+const option=(ui,name)=>ui.getByRole('checkbox',{name});
+test('service shops do not see the fractional question, and a cigarette category does not turn a product into cigarettes',async()=>{
+ globalThis.__cigaretteSales=false;globalThis.__sector='servicos';const {ui,category}=await openNewProduct();
+ assert.equal(ui.queryByText(QUESTION),null);assert.equal(ui.queryByRole('checkbox',{name:'Maço (para cigarro)'}),null);
  await act(async()=>fireEvent.change(category,{target:{value:'Cigarros'}}));
- assert.equal(type.value,'comum');assert.equal(ui.queryByText('Preços de Venda por Formato de Cigarro'),null);
+ assert.equal(ui.queryByText('Preços de Venda por Formato de Cigarro'),null);assert.equal(ui.queryByText(QUESTION),null);
 });
-test('a cigarette already registered keeps its type and sale formats in a service shop',async()=>{
- globalThis.__cigaretteSales=false;const ui=await setup('cigarro');
- const type=ui.getByDisplayValue('Cigarro (Venda fracionada/maço)');assert.deepEqual(optionValues(type),['comum','cigarro']);
- assert.ok(ui.getByText('Preços de Venda por Formato de Cigarro'));
+test('a cigarette already registered keeps its question, maço and prices in a service shop',async()=>{
+ globalThis.__cigaretteSales=false;const ui=await setup('cigarro',{priceUnit:0.5});
+ assert.ok(ui.getByText(QUESTION));assert.equal(option(ui,'Maço (para cigarro)').checked,true);assert.equal(option(ui,'Unidade avulsa').checked,true);
+ assert.ok(ui.getByText('Preços de Venda por Formato de Cigarro'));assert.ok(ui.getByLabelText(/Preço da Unidade Avulsa/));
 });
-test('shops selling consumer goods still offer the cigarette type and switch to it from the category',async()=>{
- const {type,category}=await openNewProduct();
- assert.deepEqual(optionValues(type),['comum','cigarro']);
- await act(async()=>fireEvent.change(category,{target:{value:'Cigarros'}}));assert.equal(type.value,'cigarro');
+test('mercearia starts with Sim, lets several formats be marked and saves unit + fardo for the register',async()=>{
+ const {ui}=await openNewProduct();
+ assert.ok(ui.getByText(QUESTION));assert.equal(ui.getByRole('radio',{name:'Sim'}).checked,true);
+ for(const name of ['Unidade avulsa','Pacote','Fardo / Caixa','Maço (para cigarro)'])assert.ok(option(ui,name));
+ assert.equal(option(ui,'Unidade avulsa').checked,true);
+ await act(async()=>fireEvent.click(option(ui,'Fardo / Caixa')));
+ assert.equal(option(ui,'Fardo / Caixa').checked,true);assert.equal(option(ui,'Unidade avulsa').checked,true);
+ assert.ok(ui.getByText(/Venda por Fardo Fechado/));
+ // Pacote and fardo/caixa share the single closed package of the product.
+ await act(async()=>fireEvent.click(option(ui,'Pacote')));assert.equal(option(ui,'Fardo / Caixa').checked,false);assert.equal(option(ui,'Pacote').checked,true);
+ await act(async()=>fireEvent.click(option(ui,'Fardo / Caixa')));
+ const form=option(ui,'Pacote').closest('form');
+ const name=[...form.querySelectorAll('input')].find(input=>input.type==='text'&&!input.placeholder.includes('http'));fireEvent.change(name,{target:{value:'Guaraná lata'}});
+ const price=ui.getByText(/Preço de Venda da Unidade Avulsa/).parentElement.querySelector('input');fireEvent.change(price,{target:{value:'5'}});
+ await act(async()=>fireEvent.submit(form));
+ assert.deepEqual(globalThis.__stockAdded?.saleFormats,['unidade','fardo']);assert.equal(globalThis.__stockAdded.type,'comum');assert.equal(globalThis.__stockAdded.purchaseForm,'fardo');
+ assert.equal(globalThis.__stockAdded.sellsFractional,undefined);
+});
+test('choosing maço turns the product into cigarette formats and unticking the single unit removes the avulso price',async()=>{
+ const {ui}=await openNewProduct();
+ await act(async()=>fireEvent.click(option(ui,'Maço (para cigarro)')));
+ assert.ok(ui.getByText('Preços de Venda por Formato de Cigarro'));assert.ok(ui.getByLabelText(/Preço da Unidade Avulsa/));
+ await act(async()=>fireEvent.click(option(ui,'Unidade avulsa')));assert.equal(ui.queryByLabelText(/Preço da Unidade Avulsa/),null);
+ await act(async()=>fireEvent.click(option(ui,'Maço (para cigarro)')));assert.equal(ui.queryByText('Preços de Venda por Formato de Cigarro'),null);
+});
+test('answering Não keeps a simple product and blocks saving Sim without any format',async()=>{
+ const {ui}=await openNewProduct();
+ await act(async()=>fireEvent.click(ui.getByRole('radio',{name:'Não'})));assert.equal(ui.queryByRole('checkbox',{name:'Pacote'}),null);
+ await act(async()=>fireEvent.click(ui.getByRole('radio',{name:'Sim'})));
+ await act(async()=>fireEvent.click(option(ui,'Unidade avulsa')));
+ const form=option(ui,'Pacote').closest('form');await act(async()=>fireEvent.submit(form));
+ assert.equal(globalThis.__stockAdded,undefined);assert.ok(ui.getByText('Marque pelo menos uma forma de venda.'));
 });

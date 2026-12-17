@@ -13,13 +13,15 @@ const {render,act,cleanup}=await import('@testing-library/react');
 const dir=await mkdtemp(new URL('../node_modules/cigarette-sector-',import.meta.url));
 await build({stdin:{contents:"export * from './src/lib/categories'; export {useCigaretteSales} from './src/lib/useCigaretteSales'; export {TutorialGuide} from './src/components/TutorialGuide';",resolveDir:process.cwd(),loader:'ts'},
  bundle:true,packages:'external',platform:'node',format:'esm',jsx:'automatic',outfile:`${dir}/sector.mjs`});
-const {BUSINESS_SECTORS,sectorSellsCigarettes,hydrateCloudCategories,saveBusinessSector,useCigaretteSales,TutorialGuide}=await import(pathToFileURL(`${dir}/sector.mjs`));
+const {BUSINESS_SECTORS,sectorSellsCigarettes,sectorSuggestsFractionalSales,hydrateCloudCategories,saveBusinessSector,useCigaretteSales,TutorialGuide}=await import(pathToFileURL(`${dir}/sector.mjs`));
 afterEach(()=>{cleanup();hydrateCloudCategories(undefined,[],'mercearia');});
 after(async()=>{await rm(dir,{recursive:true,force:true});dom.window.close();});
 
-test('fractional cigarette sales belong to consumer-goods shops only',()=>{
+test('fractional sales belong to shops that sell goods; the sector only suggests the first answer',()=>{
  const enabled=Object.fromEntries(BUSINESS_SECTORS.map(sector=>[sector.id,sectorSellsCigarettes(sector.id)]));
- assert.deepEqual(enabled,{mercearia:true,servicos:false,bar_lanchonete:true,varejo_geral:false,outro:true});
+ assert.deepEqual(enabled,{mercearia:true,servicos:false,bar_lanchonete:true,varejo_geral:true,outro:true});
+ const suggested=Object.fromEntries(BUSINESS_SECTORS.map(sector=>[sector.id,sectorSuggestsFractionalSales(sector.id)]));
+ assert.deepEqual(suggested,{mercearia:true,servicos:false,bar_lanchonete:true,varejo_geral:false,outro:false});
  assert.equal(sectorSellsCigarettes('setor-antigo-desconhecido'),true);
 });
 
@@ -30,7 +32,7 @@ test('the setting follows the store sector live, from the cloud and from Ajustes
  await act(async()=>hydrateCloudCategories('loja',[],'mercearia'));assert.equal(seen,true);
  // Without a signed-in store nothing is sent to the cloud, so the local choice is not rolled back.
  hydrateCloudCategories(undefined,[],'mercearia');
- await act(async()=>saveBusinessSector('varejo_geral'));assert.equal(seen,false);
+ await act(async()=>saveBusinessSector('servicos'));assert.equal(seen,false);
  await act(async()=>saveBusinessSector('bar_lanchonete'));assert.equal(seen,true);
 });
 

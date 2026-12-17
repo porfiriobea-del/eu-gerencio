@@ -31,7 +31,7 @@ const mocks = {
   employeeContext: 'export const useEmployee=()=>({currentEmployee:null,activeAnnouncement:null,clearAnnouncement:()=>{},openSwitchModal:()=>{}});',
   useOnlineStatus: 'export const useOnlineStatus=()=>({isOnline:true,wasOffline:false,syncNow:()=>{}});',
   cloudStore: "export const deleteField=()=>({__eu_delete_field:true});",
-  categories: "export const getAllCategories=()=>['Bebidas','Diversos']; export const saveCustomCategory=()=>{};",
+  categories: "export const getAllCategories=()=>['Bebidas','Diversos']; export const saveCustomCategory=()=>{}; export const getSavedBusinessSector=()=>'mercearia'; export const sectorSuggestsFractionalSales=()=>true;",
   useCigaretteSales: "export const useCigaretteSales=()=>globalThis.__cigaretteSales!==false;",
   geminiCatalogScanner: 'export const prepareCatalogFile=(file)=>globalThis.__prepareFile(file); export const recognizeCatalog=(...args)=>globalThis.__recognizeCatalog(...args);'
 };

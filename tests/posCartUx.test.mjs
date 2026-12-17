@@ -235,3 +235,16 @@ test('checkout commits a quantity still being typed and refuses insufficient dra
  await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Confirmar'})));
  assert.equal(saved[0].total,50);assert.equal(saved[1][0].quantity,10);assert.equal(saved[2][0].newStock,0);
 });
+
+test('register shows only the sale formats marked on each product and keeps legacy packaged products unchanged',async()=>{
+ let ui;await act(async()=>{ui=setup();});
+ const legacy={...standard,id:'p3',name:'Refri legado',stock:24,unitsPerPackage:12,purchaseForm:'fardo',pricePackage:50};
+ const caseOnly={...legacy,id:'p4',name:'Cerveja caixa',saleFormats:['fardo'],pricePackage:60};
+ const unitOnly={...legacy,id:'p5',name:'Agua avulsa',saleFormats:['unidade']};
+ await act(async()=>globalThis.__updatePosProducts([standard,legacy,caseOnly,unitOnly]));
+ const card=name=>Array.from(ui.container.querySelectorAll('h3')).find(node=>node.textContent===name).closest('.relative');
+ const labels=name=>Array.from(card(name).querySelectorAll('button')).map(button=>button.textContent).join('|');
+ assert.match(labels('Refri legado'),/Unidade Avulsa/);assert.match(labels('Refri legado'),/Fardo Fechado/);
+ assert.doesNotMatch(labels('Cerveja caixa'),/Unidade Avulsa/);assert.match(labels('Cerveja caixa'),/Fardo Fechado/);
+ assert.match(labels('Agua avulsa'),/Unidade Avulsa/);assert.doesNotMatch(labels('Agua avulsa'),/Fardo Fechado/);
+});
