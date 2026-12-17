@@ -131,7 +131,21 @@ function persist(values: Record<string, unknown>, rollback: () => void = () => {
     });
 }
 export function getSavedBusinessSector(): string { return businessSector; }
-export function saveBusinessSector(sectorId: string) { const previous = businessSector; businessSector = sectorId; persist({ businessSector: sectorId }, () => { businessSector = previous; }); }
+export function saveBusinessSector(sectorId: string) {
+  const previous = businessSector; businessSector = sectorId;
+  persist({ businessSector: sectorId }, () => { businessSector = previous; });
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('cloud-categories'));
+}
+
+/**
+ * Fractional cigarette sales (maço, carteira, meia, avulso) belong to shops that sell consumer goods,
+ * such as bancas, mercearias and bares. Service and general-retail shops do not get the cigarette type
+ * for new products. Products already registered as cigarettes keep working everywhere.
+ */
+export const SECTORS_WITHOUT_CIGARETTE_SALES = ['servicos', 'varejo_geral'];
+export function sectorSellsCigarettes(sector: string = businessSector): boolean {
+  return !SECTORS_WITHOUT_CIGARETTE_SALES.includes(sector);
+}
 export function getCustomCategories(): string[] { return [...customCategories]; }
 export function setCustomCategories(categories: string[]): string[] {
   const previous = customCategories;

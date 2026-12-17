@@ -32,6 +32,7 @@ const mocks = {
   useOnlineStatus: 'export const useOnlineStatus=()=>({isOnline:true,wasOffline:false,syncNow:()=>{}});',
   cloudStore: "export const deleteField=()=>({__eu_delete_field:true});",
   categories: "export const getAllCategories=()=>['Bebidas','Diversos']; export const saveCustomCategory=()=>{};",
+  useCigaretteSales: "export const useCigaretteSales=()=>globalThis.__cigaretteSales!==false;",
   geminiCatalogScanner: 'export const prepareCatalogFile=(file)=>globalThis.__prepareFile(file); export const recognizeCatalog=(...args)=>globalThis.__recognizeCatalog(...args);'
 };
 const childMocks = ['OwnerPinDialog','EmployeeFirstPin', 'TutorialModal', 'InviteModal', 'EmployeeSwitchModal', 'GlobalMovementHistory', 'PocketTip', 'CameraCaptureModal'];
@@ -59,7 +60,7 @@ function api() {
     importSupplierCatalog:()=>assert.fail('Unexpected save')
   };
 }
-afterEach(()=>{cleanup();delete globalThis.__uiApi;delete globalThis.__prepareFile;delete globalThis.__recognizeCatalog;delete globalThis.__testRole;});
+afterEach(()=>{cleanup();delete globalThis.__uiApi;delete globalThis.__prepareFile;delete globalThis.__recognizeCatalog;delete globalThis.__testRole;delete globalThis.__cigaretteSales;});
 after(async()=>{
   await rm(dir,{recursive:true,force:true});dom.window.close();
   for(const [name,descriptor]of previous){if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name];}
@@ -312,6 +313,14 @@ test('cigarette catalogue cost selector offers full pack, half pack and a cartei
  let saved;globalThis.__uiApi.importSupplierCatalog=async products=>{saved=products;return products.length;};
  await act(async()=>{fireEvent.click(ui.getByRole('button',{name:'Cadastrar selecionados'}));});
  assert.equal(saved[0].unitCost,8);assert.equal(saved[0].supplierPackageUnits,5);assert.equal(saved[0].unitsPerPackage,10);
+});
+
+test('service shops import catalogue cigarettes as common products and never switch to fractions by category',async()=>{
+ globalThis.__cigaretteSales=false;const ui=importer();
+ globalThis.__recognizeCatalog=async()=>({products:[{...draft,name:'Cigarro catálogo',type:'cigarro',category:'Cigarros',costBasis:'maco',purchaseCost:40,basePrice:12,unitsPerPackage:10}],truncated:false});
+ await upload(ui);
+ const type=ui.getByLabelText('Tipo');assert.equal(type.value,'comum');assert.deepEqual(Array.from(type.options,option=>option.value),['comum']);
+ fireEvent.change(ui.getByLabelText('Categoria'),{target:{value:'Cigarros avulsos'}});assert.equal(ui.getByLabelText('Tipo').value,'comum');
 });
 
 test('catalog modal follows the visible mobile viewport when the keyboard opens and removes listeners',()=>{

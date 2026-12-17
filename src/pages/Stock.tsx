@@ -23,6 +23,7 @@ import { getEffectiveOwnerId } from '../lib/api';
 import { ProductDuplicateDialog, type DuplicateDecision } from '../components/ProductDuplicateDialog';
 import { Product, Sale } from '../types';
 import { getAllCategories, saveCustomCategory } from '../lib/categories';
+import { useCigaretteSales } from '../lib/useCigaretteSales';
 import { Plus, Edit2, Trash2, Package, AlertTriangle, CheckCircle2, ShoppingBag, Calendar, ArrowUpRight, TrendingUp, Info, Tag, Check, X, RotateCcw, Sparkles, Camera, Image as ImageIcon, Clock, Flame, Percent, LayoutGrid, List, ChevronDown, ChevronUp, Minus, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { format, startOfMonth, subMonths } from 'date-fns';
 import { usePreferences } from '../lib/preferencesContext';
@@ -108,6 +109,8 @@ export default function Stock() {
   const [isSavingTurnover, setIsSavingTurnover] = useState<boolean>(false);
 
   const [isCatalogImportOpen, setIsCatalogImportOpen] = useState(false);
+  // Only shops that sell consumer goods offer the fractional cigarette type for new products.
+  const cigaretteSales = useCigaretteSales();
 
   useEffect(() => {
     const refresh = () => setCategoryVersion(value => value + 1);
@@ -229,8 +232,8 @@ export default function Stock() {
 
   const handleCategoryChange = (cat: string) => {
     setFormData((prev: any) => {
-      const isCigarette = /\bcigarros?\b/.test(normalizeCategory(cat));
       const wasCigarette = prev.type === 'cigarro';
+      const isCigarette = /\bcigarros?\b/.test(normalizeCategory(cat)) && (cigaretteSales || wasCigarette);
       const sameBeverageGroup = isBeverageCategory(prev.category);
 
       if (isCigarette) {
@@ -1859,7 +1862,7 @@ export default function Stock() {
                     className="w-full border border-border p-2.5 rounded-lg bg-surface text-foreground cursor-pointer"
                   >
                     <option value="comum">Comum (Geral)</option>
-                    <option value="cigarro">Cigarro (Venda fracionada/maço)</option>
+                    {(cigaretteSales || formData.type === 'cigarro') && <option value="cigarro">Cigarro (Venda fracionada/maço)</option>}
                   </select>
                 </div>
 
@@ -3543,13 +3546,13 @@ export default function Stock() {
           showToast(`✓ Produto "${name}" cadastrado com sucesso por foto!`);
         }}
         onSelectForEdit={(draft) => {
-          const isCigarette = draft.type === 'cigarro' || /\bcigarros?\b/.test(normalizeCategory(draft.category));
+          const isCigarette = cigaretteSales && (draft.type === 'cigarro' || /\bcigarros?\b/.test(normalizeCategory(draft.category)));
           openModal();
           setFormData((prev: any) => ({
             ...prev,
             name: draft.name,
             category: draft.category,
-            type: isCigarette ? 'cigarro' : draft.type,
+            type: isCigarette ? 'cigarro' : 'comum',
             stockUnit: isCigarette ? 'carteira' : 'unidade',
             priceUnit: isCigarette ? Number(draft.basePrice) || '' : undefined,
             basePrice: draft.basePrice,

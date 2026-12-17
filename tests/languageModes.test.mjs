@@ -24,6 +24,7 @@ const mocks = {
  emailNotification:'export const openWelcomeEmail=()=>{};export const getGmailComposeUrl=()=>"";',
  backupService:'export const generateFullUserDataBackup=async()=>({});export const downloadBackupJsonFile=()=>{};export const checkAndRunDailyAutomatedBackup=async()=>({});export const getLastBackupTimestamp=()=>null;',
  employeeContext:'export const useEmployee=()=>({employees:[],currentEmployee:null,openSwitchModal(){}});',
+ useCigaretteSales:'export const useCigaretteSales=()=>globalThis.__cigaretteSales!==false;',
  categories:'export const BUSINESS_SECTORS=[];export const getSavedBusinessSector=()=>"mercearia";export const saveBusinessSector=()=>{};export const getCustomCategories=()=>[];export const setCustomCategories=()=>{};export const saveCustomCategory=()=>{};export const removeCustomCategory=()=>{};export const getAllCategories=()=>["Bebidas"];',
  supabase:'export const GOOGLE_SHEETS_WEBHOOK_URL="";export const getGoogleSheetsWebhookUrl=()=>"";export const setGoogleSheetsWebhookUrl=()=>{};export const testGoogleSheetsWebhook=async()=>({});export const getGoogleSheetsLogs=()=>[];export const clearGoogleSheetsLogs=()=>{};export const isGoogleSheetsWebhookEnabled=()=>false;export const setGoogleSheetsWebhookEnabled=()=>{};'
 };

@@ -4,6 +4,7 @@ import { sortCategories } from '../lib/alphabetical';
 import { useCurrency } from '../lib/useCurrency';
 import { showToast, showActionError } from '../lib/actionFeedback';
 import { isValidStockQuantity } from '../lib/productUnits';
+import { useCigaretteSales } from '../lib/useCigaretteSales';
 import { useState, useRef, useEffect } from 'react';
 import { 
   Camera, Upload, X, Sparkles, RefreshCw, Check, CheckCircle2, 
@@ -78,6 +79,8 @@ export function CameraCaptureModal({
   const [editUnitsPerPackage, setEditUnitsPerPackage] = useState<number>(1);
   const [editBarcode, setEditBarcode] = useState('');
   const [editType, setEditType] = useState<'comum' | 'cigarro'>('comum');
+  const cigaretteSales = useCigaretteSales();
+  const cigaretteCategory = cigaretteSales && editCategory.toLowerCase().includes('cigar');
 
   // Start Camera
   const startCamera = async () => {
@@ -289,7 +292,7 @@ export function CameraCaptureModal({
     }
 
     if (!Number.isFinite(Number(editCost)) || Number(editCost) < 0 ||
-        !(editCategory.toLowerCase().includes('cigar') ? isValidStockQuantity(Number(editStock)) : Number.isInteger(Number(editStock))) || Number(editStock) < 0) {
+        !(cigaretteCategory ? isValidStockQuantity(Number(editStock)) : Number.isInteger(Number(editStock))) || Number(editStock) < 0) {
       alert('Informe um custo válido e uma quantidade inteira de estoque, ambos não negativos.');
       return;
     }
@@ -297,7 +300,7 @@ export function CameraCaptureModal({
     setIsSaving(true);
     try {
       const todayStr = new Date().toISOString().split('T')[0];
-      const isCigarro = editType === 'cigarro' || editCategory.toLowerCase().includes('cigar');
+      const isCigarro = cigaretteSales && (editType === 'cigarro' || cigaretteCategory);
       const unitsPerPkg = isCigarro ? 10 : (Number(editUnitsPerPackage) || 1);
       const stockQty = Number(editStock) || 0;
       const basePrice = Number(editSalePrice) || 0;
@@ -569,7 +572,7 @@ export function CameraCaptureModal({
                       onChange={(e) => {
                         const val = e.target.value;
                         setEditCategory(val);
-                        if (val.toLowerCase().includes('cigar')) {
+                        if (cigaretteSales && val.toLowerCase().includes('cigar')) {
                           setEditType('cigarro');
                         } else {
                           setEditType('comum');
@@ -577,7 +580,7 @@ export function CameraCaptureModal({
                       }}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-primary"
                     >
-                      {sortCategories(Array.from(new Set([...availableCategories, editCategory, 'Bebidas', 'Cigarros', 'Doces & Balas', 'Salgadinhos & Snacks', 'Mercearia', 'Diversos']))).map(cat => (
+                      {sortCategories(Array.from(new Set([...availableCategories, editCategory, 'Bebidas', ...(cigaretteSales ? ['Cigarros'] : []), 'Doces & Balas', 'Salgadinhos & Snacks', 'Mercearia', 'Diversos']))).map(cat => (
                         <option key={cat} value={cat}>{cat}</option>
                       ))}
                     </select>
@@ -609,7 +612,7 @@ export function CameraCaptureModal({
                   {/* Preço de Venda */}
                   <div>
                     <label className="block text-xs font-bold text-foreground mb-1">
-                      Preço de Venda {editCategory.toLowerCase().includes('cigar') ? 'do Avulso' : ''} ({currencySymbol}) *
+                      Preço de Venda {cigaretteCategory ? 'do Avulso' : ''} ({currencySymbol}) *
                     </label>
                     <div className="relative">
                       <span className="absolute left-3 top-2.5 text-xs font-bold text-muted-foreground">{currencySymbol}</span>
@@ -628,7 +631,7 @@ export function CameraCaptureModal({
                   {/* Custo Unitário */}
                   <div>
                     <label className="block text-xs font-bold text-foreground mb-1">
-                      Custo ({editCategory.toLowerCase().includes('cigar') ? 'por carteira' : 'unitário'}) ({currencySymbol})
+                      Custo ({cigaretteCategory ? 'por carteira' : 'unitário'}) ({currencySymbol})
                     </label>
                     <div className="relative">
                       <span className="absolute left-3 top-2.5 text-xs font-bold text-muted-foreground">{currencySymbol}</span>
@@ -647,7 +650,7 @@ export function CameraCaptureModal({
                   {/* Quantidade Inicial em Estoque */}
                   <div>
                     <label className="block text-xs font-bold text-foreground mb-1">
-                      Quantidade em Estoque ({editCategory.toLowerCase().includes('cigar') ? 'carteiras' : 'unidades'})
+                      Quantidade em Estoque ({cigaretteCategory ? 'carteiras' : 'unidades'})
                     </label>
                     <div className="flex items-center gap-2">
                       <button
@@ -660,7 +663,7 @@ export function CameraCaptureModal({
                       <input
                         type="number"
                         min="0"
-                        step={editCategory.toLowerCase().includes('cigar') ? '0.05' : '1'}
+                        step={cigaretteCategory ? '0.05' : '1'}
                         placeholder="Quantidade"
                         value={editStock}
                         onChange={(e) => setEditStock(e.target.value === '' ? '' : Number(e.target.value))}

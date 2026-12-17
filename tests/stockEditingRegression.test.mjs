@@ -16,6 +16,7 @@ const mocks={
  preferencesContext:`export const usePreferences=()=>({languageMode:globalThis.__stockMode||'neutral',isBasicMode:false,simpleViewMode:false,v:(key,fallback)=>fallback||key,entityName:plural=>plural?'Produtos':'Produto'});`,
  permissionsContext:`export const usePermissions=()=>({isOwner:true});`,
  categories:`export const getAllCategories=()=>['Cigarros','Diversos','Bebidas'];export const saveCustomCategory=()=>{};`,
+ useCigaretteSales:`export const useCigaretteSales=()=>globalThis.__cigaretteSales!==false;`,
  cloudStore:`export const deleteField=()=>({deleted:true});`,
  usageReporting:`export const reportUsage=()=>{};`,
  actionFeedback:`export class ConfirmationTimeoutError extends Error{};export const showToast=()=>{};export const showActionError=()=>{};`,
@@ -28,7 +29,7 @@ for(const name of ['CostPriceReview','ProductCosts','ReplenishmentDuplicates','P
 }
 await build({stdin:{contents:"export {default as Stock} from './src/pages/Stock';",resolveDir:process.cwd()},bundle:true,packages:'external',platform:'node',format:'esm',jsx:'automatic',outfile:`${dir}/stock.mjs`,plugins:[{name:'mock',setup(b){b.onResolve({filter:/^react$/},()=>({path:'react',external:true}));b.onResolve({filter:/.*/},a=>{const name=a.path.split('/').at(-1);return mocks[name]?{path:name,namespace:'mock'}:undefined;});b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:mocks[a.path],loader:'js'}));}}]});
 const {Stock}=await import(pathToFileURL(`${dir}/stock.mjs`));
-afterEach(()=>{cleanup();localStorage.clear();delete globalThis.__stockProduct;delete globalThis.__stockSaved;delete globalThis.__stockMode;delete globalThis.__stockRefresh;delete globalThis.__stockFailure;delete globalThis.__stockPending;delete globalThis.__stockSaveCalls;});
+afterEach(()=>{cleanup();localStorage.clear();delete globalThis.__stockProduct;delete globalThis.__stockSaved;delete globalThis.__stockMode;delete globalThis.__stockRefresh;delete globalThis.__stockFailure;delete globalThis.__stockPending;delete globalThis.__stockSaveCalls;delete globalThis.__cigaretteSales;});
 after(async()=>{await rm(dir,{recursive:true,force:true});dom.window.close();});
 async function setup(type,overrides={}){
  globalThis.__stockProduct={id:'p1',name:'Produto ORIGINAL',type,stockUnit:type==='cigarro'?'carteira':'unidade',category:type==='cigarro'?'Cigarros':'Diversos',stock:type==='cigarro'?33.1:4,initialStock:4,safetyStock:0,maxStock:50,unitCost:1,basePrice:2,priceCart:5,purchaseForm:type==='cigarro'?'pacote':'unidade',unitsPerPackage:type==='cigarro'?10:1,supplierPackageUnits:10,createdAt:1,dailyAverageSales:0,replacementDays:3,...overrides};
@@ -91,4 +92,30 @@ test('rapid repeated submits share one in-flight save and release the button onl
  let release;globalThis.__stockPending=new Promise(resolve=>{release=resolve;});const ui=await setup('comum');const form=ui.getByPlaceholderText('Ex: 50').closest('form');
  await act(async()=>{fireEvent.submit(form);fireEvent.submit(form);});assert.equal(globalThis.__stockSaveCalls,1);assert.ok(ui.getByRole('button',{name:'stock.saveWorking'}).disabled);
  await act(async()=>release());assert.equal(ui.queryByPlaceholderText('Ex: 50'),null);
+});
+
+async function openNewProduct(){
+ globalThis.__stockProduct={id:'p1',name:'Produto ORIGINAL',type:'comum',stockUnit:'unidade',category:'Diversos',stock:4,initialStock:4,safetyStock:0,maxStock:50,unitCost:1,basePrice:2,purchaseForm:'unidade',unitsPerPackage:1,createdAt:1,dailyAverageSales:0,replacementDays:3};
+ let ui;await act(async()=>{ui=render(React.createElement(MemoryRouter,null,React.createElement(Stock)));});
+ await act(async()=>fireEvent.click(ui.getAllByRole('button',{name:/Novo Produto/})[0]));
+ const type=ui.getByDisplayValue('Comum (Geral)');
+ const category=ui.getByText('Categoria *').closest('.col-span-1').querySelector('select');assert.ok([...category.options].some(option=>option.value==='Cigarros'));
+ return {ui,type,category};
+}
+const optionValues=select=>[...select.options].map(option=>option.value);
+test('service shops do not offer fractional cigarettes for new products, even with a cigarette category',async()=>{
+ globalThis.__cigaretteSales=false;const {ui,type,category}=await openNewProduct();
+ assert.deepEqual(optionValues(type),['comum']);
+ await act(async()=>fireEvent.change(category,{target:{value:'Cigarros'}}));
+ assert.equal(type.value,'comum');assert.equal(ui.queryByText('Preços de Venda por Formato de Cigarro'),null);
+});
+test('a cigarette already registered keeps its type and sale formats in a service shop',async()=>{
+ globalThis.__cigaretteSales=false;const ui=await setup('cigarro');
+ const type=ui.getByDisplayValue('Cigarro (Venda fracionada/maço)');assert.deepEqual(optionValues(type),['comum','cigarro']);
+ assert.ok(ui.getByText('Preços de Venda por Formato de Cigarro'));
+});
+test('shops selling consumer goods still offer the cigarette type and switch to it from the category',async()=>{
+ const {type,category}=await openNewProduct();
+ assert.deepEqual(optionValues(type),['comum','cigarro']);
+ await act(async()=>fireEvent.change(category,{target:{value:'Cigarros'}}));assert.equal(type.value,'cigarro');
 });

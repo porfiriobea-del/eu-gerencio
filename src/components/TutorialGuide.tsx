@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { BarChart3, ChevronLeft, ChevronRight, DollarSign, Lightbulb, Package, ShoppingCart, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { useCigaretteSales } from '../lib/useCigaretteSales';
 
-const steps = [
+const allSteps = [
   { title: 'Venda rápida no Caixa', icon: ShoppingCart, url: '/caixa', action: 'Abrir Caixa', items: ['Busque o produto e toque para colocar no carrinho.', 'Confira a quantidade e o formato: unidade, carteira, meia carteira ou maço.', 'Toque em Finalizar Compra e escolha Dinheiro, PIX, Cartão ou Fiado.'], tip: 'Confira o total antes de receber. O estoque só baixa quando a venda é confirmada.' },
   { title: 'Cadastre seus produtos', icon: Package, url: '/estoque', action: 'Abrir Estoque', items: ['Use Novo Produto para cadastrar à mão ou Cadastrar por Foto (IA) para ler o rótulo.', 'Na foto, confira o nome e a categoria. Preencha custo, preço e estoque.', 'Para vários itens, importe o PDF ou a foto do catálogo e revise os produtos antes de salvar.'], tip: 'Nos cigarros, conte o estoque em carteiras: 1 maço vale 10. Preencha só os preços dos formatos que vende.' },
   { title: 'Cuide do Caderno de Fiado', icon: Users, url: '/fiado', action: 'Abrir Fiado', items: ['Na venda, escolha Fiado e selecione o cliente certo.', 'Abra o Caderno de Fiado para conferir quanto cada cliente deve.', 'Quando receber, registre o pagamento para abater a dívida.'], tip: 'Registre cada pagamento na hora, mesmo quando o cliente pagar só uma parte.' },
@@ -11,7 +12,16 @@ const steps = [
   { title: 'Acompanhe o movimento da loja', icon: BarChart3, url: '/movimentacoes', action: 'Abrir Movimentações', items: ['No Início, confira os resumos de vendas, gastos e produtos.', 'Em Movimentações, acompanhe as entradas e saídas do dinheiro.', 'Revise os números no fim do dia para planejar as compras.'], tip: 'Anote também as compras e despesas para entender quanto sobrou.' },
 ];
 
+// Shops without fractional cigarette sales get the same guide without cigarette instructions.
+const withoutCigarettes: Record<string, string> = {
+  'Confira a quantidade e o formato: unidade, carteira, meia carteira ou maço.': 'Confira a quantidade de cada item no carrinho.',
+  'Nos cigarros, conte o estoque em carteiras: 1 maço vale 10. Preencha só os preços dos formatos que vende.': 'Conte o estoque antes de começar a vender. Assim o app avisa a hora de comprar mais.',
+  'Nos cigarros, confira a margem de cada formato vendido.': 'Reveja primeiro os produtos com margem mais baixa.',
+};
+const plainSteps = allSteps.map(step => ({ ...step, items: step.items.map(item => withoutCigarettes[item] || item), tip: withoutCigarettes[step.tip] || step.tip }));
+
 export function TutorialGuide({ onClose, initialStepIndex = 0 }: { onClose: () => void; initialStepIndex?: number }) {
+  const steps = useCigaretteSales() ? allSteps : plainSteps;
   const [index, setIndex] = useState(() => Math.max(0, Math.min(steps.length - 1, Math.trunc(initialStepIndex) || 0)));
   const titleRef = useRef<HTMLHeadingElement>(null);
   const reduceMotion = useReducedMotion();

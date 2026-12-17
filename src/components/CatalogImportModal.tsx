@@ -11,6 +11,7 @@ import type { Product } from '../types';
 import { findDuplicateProducts, isDuplicateProduct, similarProductNames } from '../lib/duplicateDetector';
 import { importSupplierCatalog, adjustProductStock } from '../lib/api';
 import { showActionError, showToast } from '../lib/actionFeedback';
+import { useCigaretteSales } from '../lib/useCigaretteSales';
 
 interface Props { isOpen: boolean; onClose: () => void; availableCategories: string[]; existingProductNames: string[]; existingProducts?: Product[]; onBeforeSave?: (product: Pick<Product, 'name' | 'barcode' | 'stock' | 'type'>) => Promise<boolean>; onOpenExisting?: (product: Product) => void }
 
@@ -19,6 +20,7 @@ export function CatalogImportModal({ isOpen, onClose, availableCategories, exist
 
   const { v } = usePreferences();
   const viewport = useModalViewport(isOpen);
+  const cigaretteSales = useCigaretteSales();
   const copy = (key: string, fallback: string) => v(key, fallback);
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [drafts, setDrafts] = useState<SupplierDraft[]>([]);
@@ -107,7 +109,9 @@ export function CatalogImportModal({ isOpen, onClose, availableCategories, exist
         setDrafts(previous => {
           const added = result.products.map((row, index) => ({ ...row, initialStock: '' as const,
             costBasis: row.type === 'cigarro' ? row.costBasis === 'embalagem' ? 'maco' : ['maco','meio_maco','carteira'].includes(row.costBasis) ? row.costBasis : '' : row.costBasis,
-            selected: !match(row) && !nameMatch(row.name) && ![...previous, ...result.products.slice(0, index)].some(other => isDuplicateProduct(row, other)) }));
+            selected: !match(row) && !nameMatch(row.name) && ![...previous, ...result.products.slice(0, index)].some(other => isDuplicateProduct(row, other)),
+            // Shops without fractional cigarette sales register every recognised item as a common product.
+            ...(!cigaretteSales && row.type === 'cigarro' ? { type: 'comum' as const, unitsPerPackage: 1, costBasis: '' as const } : {}) }));
           return [...previous, ...added];
         });
         if (!result.products.length) setError(copy('catalog.empty', 'Nenhum produto foi encontrado neste arquivo. Tente outra foto ou preencha manualmente.'));
@@ -222,8 +226,8 @@ export function CatalogImportModal({ isOpen, onClose, availableCategories, exist
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <label className="block text-xs font-medium sm:col-span-2">Nome do produto<input value={row.name} maxLength={100} onChange={event => update(row.id, { name: event.target.value })} className="mt-1 w-full rounded-lg border border-border bg-background p-2 text-sm notranslate normal-case"  translate="no"/></label>
                   <label className="block text-xs font-medium">Código de barras<input value={row.barcode || ''} onChange={event => update(row.id, { barcode: event.target.value })} className="mt-1 w-full rounded-lg border border-border bg-background p-2 text-sm" /></label>
-                  <label className="block text-xs font-medium">Categoria<input list={categoriesId} value={row.category} maxLength={50} onChange={event => update(row.id, { category: event.target.value, ...(/cigar/i.test(event.target.value) && row.type !== 'cigarro' ? { type: 'cigarro', costBasis: '', unitsPerPackage: 10 } : {}) })} className="mt-1 w-full rounded-lg border border-border bg-background p-2 text-sm" /></label>
-                  <label className="block text-xs font-medium">Tipo<select value={row.type} onChange={event => update(row.id, { type: event.target.value as SupplierDraft['type'], costBasis: '', unitsPerPackage: event.target.value === 'cigarro' ? 10 : 1 })} className="mt-1 w-full rounded-lg border border-border bg-background p-2 text-sm"><option value="comum">Comum</option><option value="cigarro">Cigarro fracionado</option></select></label>
+                  <label className="block text-xs font-medium">Categoria<input list={categoriesId} value={row.category} maxLength={50} onChange={event => update(row.id, { category: event.target.value, ...(cigaretteSales && /cigar/i.test(event.target.value) && row.type !== 'cigarro' ? { type: 'cigarro', costBasis: '', unitsPerPackage: 10 } : {}) })} className="mt-1 w-full rounded-lg border border-border bg-background p-2 text-sm" /></label>
+                  <label className="block text-xs font-medium">Tipo<select value={row.type} onChange={event => update(row.id, { type: event.target.value as SupplierDraft['type'], costBasis: '', unitsPerPackage: event.target.value === 'cigarro' ? 10 : 1 })} className="mt-1 w-full rounded-lg border border-border bg-background p-2 text-sm"><option value="comum">Comum</option>{(cigaretteSales || row.type === 'cigarro') && <option value="cigarro">Cigarro fracionado</option>}</select></label>
                   {numberField(row, 'purchaseCost', ("Custo da compra (" + currencySymbol + ")"))}
                   <label className="block min-w-0 text-xs font-medium">{copy('catalog.costBasis', 'Este custo corresponde a')}<select value={row.costBasis} onChange={event => update(row.id, { costBasis: event.target.value as SupplierDraft['costBasis'] })} className="mt-1 w-full min-w-0 rounded-lg border border-border bg-background p-2 text-sm"><option value="">{copy('catalog.costPlaceholder', 'Confirme a medida')}</option>{row.type === 'cigarro' ? <><option value="maco">{copy('catalog.costPack', '1 maço (10 carteiras)')}</option><option value="meio_maco">{copy('catalog.costHalf', 'Meio maço (5 carteiras)')}</option><option value="carteira">{copy('catalog.costCart', '1 carteira avulsa')}</option></> : <><option value="unidade">1 unidade</option><option value="embalagem">1 embalagem fechada</option></>}</select></label>
                   {row.type === 'cigarro' && <p className="text-xs text-muted-foreground sm:col-span-2">{copy('catalog.costHelp', 'O custo por carteira usa 10, 5 ou 1 carteira, conforme a opção escolhida.')}</p>}
