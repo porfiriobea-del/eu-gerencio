@@ -255,7 +255,7 @@ export function exportFullReportToCSV(data: {
       'Sugestão de Reposição Imediata (unid.)'
     ]);
 
-    data.products.forEach(p => {
+    data.products.filter(p => p.kind !== 'service').forEach(p => {
       const dailyAvg = Number(p.dailyAverageSales || 0);
       const leadTimeDays = Number(p.replacementDays || 1);
       // Sugestão de Estoque de Segurança: Consumo durante o lead time + margem de segurança de 25% (ou mínimo 1)
@@ -331,7 +331,7 @@ export function exportDailySalesAndSafetyStockToCSV(
   let totalWarningItems = 0;
   let totalSafetyCapital = 0;
 
-  products.forEach(p => {
+  products.filter(p => p.kind !== 'service').forEach(p => {
     const dailyAvg = Number(p.dailyAverageSales || 0);
     const leadTimeDays = Number(p.replacementDays || 1);
     const suggestedSafety = Math.max(1, Math.ceil(dailyAvg * leadTimeDays * 1.25));

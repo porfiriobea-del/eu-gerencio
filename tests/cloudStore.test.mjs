@@ -133,6 +133,20 @@ test('missing production schema gives actionable instructions without an empty s
   finally {responseError=null;}
 });
 
+test('a service sells without stock or lots, records its material cost and cancels without touching stock',async()=>{
+  const ref=store.doc(store.db,'products','svc-owner');
+  await store.setDoc(ref,{ownerId:'owner',name:'Manicure',category:'Manicure & Pedicure',kind:'service',serviceDurationMinutes:45,type:'comum',stockUnit:'unidade',purchaseForm:'unidade',unitsPerPackage:1,stock:0,initialStock:0,safetyStock:0,maxStock:0,unitCost:4,basePrice:35,saleFormats:['unidade']});
+  const sale=await api.recordSale({total:70,type:'cash',paymentMethod:'cash',customerId:''},[{productId:'svc-owner',name:'Manicure',format:'Padrão',quantity:2,price:35,unitCost:0,stockDeduction:1}]);
+  const product=(await store.getDoc(ref)).data();assert.equal(product.stock,0);assert.equal(product.fifoLots,undefined);
+  const [item]=await api.getSaleItems(sale);
+  assert.equal(item.costMethod,'service');assert.equal(item.unitCost,4);assert.equal(item.costKnown,true);assert.deepEqual(item.costAllocations,[]);assert.equal(item.stockAfter,undefined);
+  await api.cancelSale(sale);
+  assert.equal((await store.getDoc(ref)).data().stock,0);assert.ok((await store.getDoc(store.doc(store.db,'sales',sale))).data().cancelledAt);
+  // Changing the material cost never opens a repricing review for a service.
+  await api.updateProduct('svc-owner',{unitCost:6});const updated=(await store.getDoc(ref)).data();
+  assert.equal(updated.unitCost,6);assert.equal(updated.pendingPriceReview,null);assert.equal(updated.stock,0);
+});
+
 test('POS rejects stale package measures and invalid prices before committing stock',async()=>{
   const ref=store.doc(store.db,'products','p1');
   await store.updateDoc(ref,{fifoLots:store.deleteField(),stock:10,unitsPerPackage:6});

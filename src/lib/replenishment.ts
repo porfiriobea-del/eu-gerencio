@@ -26,7 +26,7 @@ export function buildReplenishment(products: Product[], sales: SaleItem[], purch
     const id = aliases.get(purchase.productId) || purchase.productId;
     if (!suppliers.has(id) && purchase.supplier?.trim()) suppliers.set(id, purchase.supplier.trim());
   }
-  return products.filter(p => !p.mergedIntoId).map(product => {
+  return products.filter(p => !p.mergedIntoId && p.kind !== 'service').map(product => {
     const initial = product.initialStockDate ? new Date(`${product.initialStockDate}T00:00:00`).getTime() : 0;
     const start = Math.max(now - 14 * DAY, Number.isFinite(initial) ? initial : 0);
     const days = Math.max(1, (now - start) / DAY);

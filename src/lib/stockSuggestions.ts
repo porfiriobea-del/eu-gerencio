@@ -4,7 +4,8 @@ const roundUp = (value: number, step: number) => Math.ceil((value - 1e-9) / step
 const rounded = (value: number) => Number(value.toFixed(2));
 
 /** safetyStock is the buffer, not the entire reorder threshold. */
-export function getReorderPoint(product: Pick<Product, 'type' | 'safetyStock' | 'dailyAverageSales' | 'replacementDays'>): number {
+export function getReorderPoint(product: Pick<Product, 'type' | 'safetyStock' | 'dailyAverageSales' | 'replacementDays'> & Partial<Pick<Product, 'kind'>>): number {
+  if (product.kind === 'service') return -1; // Services are never restocked.
   const step = product.type === 'cigarro' ? 0.05 : 1;
   return rounded(Math.max(0, roundUp(nonnegative(product.safetyStock) + nonnegative(product.dailyAverageSales) * nonnegative(product.replacementDays), step)));
 }

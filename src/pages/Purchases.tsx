@@ -130,7 +130,8 @@ export default function Purchases() {
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    const unsubProd = subscribeProducts(items => setProducts(sortByName(items)));
+    // Services are never bought or stocked, so they stay out of purchases.
+    const unsubProd = subscribeProducts(items => setProducts(sortByName(items.filter(item => item.kind !== 'service'))));
     const unsubPurchases = subscribePurchases(setPurchases);
     return () => {
       unsubProd();

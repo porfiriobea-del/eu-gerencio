@@ -12,6 +12,11 @@ export function getPurchasePackageUnits(product: Pick<Product, 'type' | 'unitsPe
   return product.type === 'cigarro' ? product.supplierPackageUnits === 5 ? 5 : 10 : getPackageUnits(product);
 }
 
+/** Services (manicure, corte, conserto) are sold without stock, purchases or lots. */
+export function isService(product?: Pick<Product, 'kind'> | null): boolean {
+  return product?.kind === 'service';
+}
+
 type SaleFormatProduct = Pick<Product, 'type' | 'unitsPerPackage' | 'purchaseForm'> & Partial<Pick<Product, 'saleFormats' | 'priceUnit'>>;
 
 /** Sale formats offered at the register. Products saved before this choice keep the legacy rule. */
@@ -45,7 +50,7 @@ interface StockLine {
 }
 
 /** Compare and subtract in integer twentieths to avoid fractional drift. */
-export function calculateStockUpdates(lines: StockLine[], products: Pick<Product, 'id' | 'name' | 'stock'>[]) {
+export function calculateStockUpdates(lines: StockLine[], products: (Pick<Product, 'id' | 'name' | 'stock'> & Partial<Pick<Product, 'kind'>>)[]) {
   const deductions = new Map<string, number>();
   for (const line of lines) {
     const id = line.product.id;
@@ -57,11 +62,12 @@ export function calculateStockUpdates(lines: StockLine[], products: Pick<Product
   }
   return Array.from(deductions, ([id, units]) => {
     const product = products.find(product => product.id === id);
+    if (product?.kind === 'service') return null;
     if (!product || !isValidStockQuantity(product.stock) || Math.round(product.stock * 20) < units) {
       throw new Error(`Estoque insuficiente para ${product?.name ?? 'este produto'}. Revise o carrinho.`);
     }
     return { id, newStock: (Math.round(product.stock * 20) - units) / 20 };
-  });
+  }).filter((update): update is { id: string; newStock: number } => update !== null);
 }
 
 

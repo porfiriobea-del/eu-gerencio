@@ -13,7 +13,7 @@ import { CigarettePurchaseOptions } from '../components/CigarettePurchaseOptions
 import { StockLevelSuggestion } from '../components/StockLevelSuggestion';
 import { getReorderPoint } from '../lib/stockSuggestions';
 import { showToast, showActionError, ConfirmationTimeoutError } from '../lib/actionFeedback';
-import { getPackageUnits, getPurchasePackageUnits, getCigaretteFormats, CIGARETTE_UNITS, isValidStockQuantity, productSaleFormats } from '../lib/productUnits';
+import { getPackageUnits, getPurchasePackageUnits, getCigaretteFormats, CIGARETTE_UNITS, isValidStockQuantity, productSaleFormats, isService } from '../lib/productUnits';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { deleteField } from '../lib/cloudStore';
@@ -334,6 +334,19 @@ export default function Stock() {
     };
   });
 
+  // Service shops register services (no purchase, stock or lots) and products for resale.
+  const serviceSector = !cigaretteSales;
+  const isServiceForm = formData.kind === 'service';
+  const serviceFields = {
+    kind: 'service', type: 'comum', stockUnit: 'unidade', purchaseForm: 'unidade', unitsPerPackage: 1, purchaseTotalCost: '',
+    stock: 0, initialStock: 0, safetyStock: 0, maxStock: 0, dailyAverageSales: 0, replacementDays: 0,
+    sellsFractional: false, saleFormats: ['unidade'], pricePackage: undefined, pricePack: undefined, priceCart: undefined,
+    priceHalfCart: undefined, priceUnit: undefined, expirationDate: '', hasPromoSuggestion: false, promoPrice: '', promoDiscountPercent: '', promoNotes: ''
+  };
+  const setItemKind = (kind: 'service' | 'product') => setFormData((prev: any) => kind === 'service'
+    ? { ...prev, ...serviceFields, serviceDurationMinutes: prev.serviceDurationMinutes ?? '' }
+    : { ...prev, kind: 'product', safetyStock: 5, maxStock: 30, dailyAverageSales: 1, replacementDays: 3 });
+
   const openModal = (product?: Product) => {
     setProductSaveError(null);
     originalEditingCost.current=product?supplierUnitCost(product):null;
@@ -364,6 +377,7 @@ export default function Stock() {
         promoNotes: product.promoNotes || '',
         saleFormats: productSaleFormats(product),
         sellsFractional: productSaleFormats(product).some(f => f !== 'unidade'),
+        serviceDurationMinutes: product.serviceDurationMinutes ?? '',
       });
       setEditingId(product.id!);
     } else {
@@ -386,7 +400,8 @@ export default function Stock() {
         promoNotes: '',
         saleFormats: ['unidade'],
         // Suggested by the sector (mercearia and bar start with Sim); the merchant can change it.
-        sellsFractional: cigaretteSales && sectorSuggestsFractionalSales(getSavedBusinessSector())
+        sellsFractional: cigaretteSales && sectorSuggestsFractionalSales(getSavedBusinessSector()),
+        ...(cigaretteSales ? {} : { ...serviceFields, serviceDurationMinutes: '' })
       });
       setEditingId(null);
     }
@@ -397,6 +412,16 @@ export default function Stock() {
     e.preventDefault();
     if(savingProductRef.current)return;
     setProductSaveError(null);
+    let serviceDuration: number | undefined;
+    if (isServiceForm) {
+      const fail = (key: string, fallback: string) => { const message = v(key, fallback); setProductSaveError({ message, detail: '' }); showToast(message, 'error'); };
+      const price = Number(formData.basePrice), cost = String(formData.unitCost ?? '').trim() === '' ? 0 : Number(formData.unitCost);
+      const durationText = String(formData.serviceDurationMinutes ?? '').trim();
+      serviceDuration = durationText === '' ? undefined : Number(durationText);
+      if (!Number.isFinite(price) || price <= 0) { fail('service.invalidPrice', 'Informe o preço do serviço.'); return; }
+      if (!Number.isFinite(cost) || cost < 0) { fail('service.invalidCost', 'Informe um custo de material válido (zero ou mais).'); return; }
+      if (serviceDuration !== undefined && (!Number.isSafeInteger(serviceDuration) || serviceDuration < 1 || serviceDuration > 1440)) { fail('service.invalidDuration', 'Informe a duração em minutos (de 1 a 1440).'); return; }
+    }
     const stockNum = Number(formData.stock);
     const safetyNum = Number(formData.safetyStock);
     const maxNum = Number(formData.maxStock);
@@ -442,6 +467,15 @@ export default function Stock() {
       saleFormats
     };
     delete payload.sellsFractional;
+    if (isServiceForm) {
+      payload.kind = 'service';
+      if (serviceDuration !== undefined) payload.serviceDurationMinutes = serviceDuration;
+      else if (editingId) payload.serviceDurationMinutes = deleteField();
+      else delete payload.serviceDurationMinutes;
+    } else {
+      delete payload.serviceDurationMinutes;
+      if (!formData.kind) delete payload.kind;
+    }
 
     const referenceCost = String(formData.purchaseTotalCost ?? '').trim();
     if(referenceCost!=='') {
@@ -547,7 +581,7 @@ export default function Stock() {
       }
       if (editingId) await updateProduct(editingId, payload);
       else await addProduct(payload);
-      showToast(editingId ? '✓ Alterações salvas!' : '✓ Produto cadastrado com sucesso!');
+      showToast(editingId ? '✓ Alterações salvas!' : isServiceForm ? v('service.saved', '✓ Serviço cadastrado!') : '✓ Produto cadastrado com sucesso!');
       setIsModalOpen(false);
     } catch (error) {
       const detail=error instanceof Error?error.message:v('stock.saveFailure');
@@ -1212,7 +1246,7 @@ export default function Stock() {
                     ? 'border-2 border-primary bg-primary/5 dark:bg-primary/10 ring-2 ring-primary/40 shadow-md'
                     : isDuplicate
                     ? 'border-2 border-rose-500 bg-gradient-to-b from-rose-100/50 via-surface to-surface dark:from-rose-950/50 dark:via-surface ring-2 ring-rose-500/25 shadow-md'
-                    : p.stock === 0
+                    : p.stock === 0 && !isService(p)
                     ? 'bg-surface border-red-400/60 dark:border-red-600/40 bg-gradient-to-b from-red-50/20 to-surface'
                     : needsReplenish 
                     ? 'bg-surface border-amber-400/60 dark:border-amber-600/40 bg-gradient-to-b from-amber-50/20 to-surface' 
@@ -1299,7 +1333,11 @@ export default function Stock() {
 
                   {/* Status do Item (Linguagem Direta e Simples) */}
                   <div className="mt-3 flex items-center justify-between">
-                    {p.stock === 0 ? (
+                    {isService(p) ? (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-950/50 px-2.5 py-1 rounded-full">
+                        {v('service.badge', 'Serviço')}{p.serviceDurationMinutes ? ` · ${p.serviceDurationMinutes} min` : ''}
+                      </span>
+                    ) : p.stock === 0 ? (
                       <span className="inline-flex items-center gap-1.5 text-xs font-bold text-red-600 dark:text-red-400 bg-red-100 dark:bg-red-950/50 px-2.5 py-1 rounded-full">
                         <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
                         {v('stock.outOfStock', 'Acabou Tudo')}
@@ -1330,6 +1368,7 @@ export default function Stock() {
                     </div>
                   </div>
 
+                  {!isService(p) && (<>
                   {/* Quantidade em Estoque e Botões Rápidos + e - */}
                   <div className="flex items-center justify-between p-3 rounded-xl bg-muted/60 border border-border/70 my-3">
                     <div>
@@ -1381,10 +1420,12 @@ export default function Stock() {
                       )}
                     </div>
                   </div>
+                  </>)}
 
                   {/* Informações Completas Ocultáveis / Minimizadas */}
                   {isExpanded && (
                     <div className="mt-3 pt-3 border-t border-border/80 space-y-2 text-xs bg-palette-1/20 -mx-4 -mb-3 p-4 rounded-b-2xl border-t">
+                      {!isService(p) && (<>
                       <div className="flex justify-between items-center text-muted-foreground">
                         <span>{v('stock.initial', 'Estoque no Início do Mês')}:</span>
                         <strong className="text-foreground">
@@ -1417,10 +1458,11 @@ export default function Stock() {
                           <span>+{formatProductStock(p, suggestedBuyUnits)} ({suggestedPackages} fardos)</span>
                         </div>
                       )}
+                      </>)}
                       <div className="flex justify-between items-center text-muted-foreground">
-                        <span>{v('cost.average')}:</span>
-                        <strong className="text-foreground">{formatMoney(p.unitCost)}/un.</strong>
-                        <ProductCosts product={p}/>
+                        <span>{isService(p) ? v('service.materialCost', 'Custo do material por atendimento') : v('cost.average')}:</span>
+                        <strong className="text-foreground">{formatMoney(p.unitCost)}{isService(p) ? '' : '/un.'}</strong>
+                        {!isService(p) && <ProductCosts product={p}/>}
                       </div>
                       {p.expirationDate && (
                         <div className="flex justify-between items-center text-muted-foreground">
@@ -1579,8 +1621,10 @@ export default function Stock() {
                           <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-1.5 mt-0.5">
                             <span className="bg-muted px-1.5 py-0.5 rounded text-[11px] font-medium">{p.category}</span>
                             <span>•</span>
+                            {isService(p) ? <span>{v('service.materialCost', 'Custo do material por atendimento')}: {formatMoney(p.unitCost)}</span> : <>
                             <span>{v('cost.average')}: {formatMoney(p.unitCost)}/un.</span>
                             <ProductCosts product={p}/>
+                            </>}
                           </div>
 
                           {/* Badges de Validade e Promoção */}
@@ -1616,6 +1660,11 @@ export default function Stock() {
                       </div>
                     </td>
 
+                    {isService(p) ? (
+                      <td colSpan={4} className="p-3.5 text-xs text-muted-foreground">
+                        {v('service.badge', 'Serviço')}{p.serviceDurationMinutes ? ` · ${p.serviceDurationMinutes} min` : ''} — {v('service.noStock', 'Serviço sem estoque')}
+                      </td>
+                    ) : (<>
                     {/* Estoque Inicial com Data Base */}
                     <td className="p-3.5">
                       {p.type === 'cigarro' ? <span>{formatProductStock(p, p.initialStock ?? p.stock)}</span> : getPackageUnits(p) > 1 ? (
@@ -1711,10 +1760,13 @@ export default function Stock() {
                         </span>
                       )}
                     </td>
+                    </>)}
 
                     {/* Status */}
                     <td className="p-3.5 text-center">
-                      {needsReplenish ? (
+                      {isService(p) ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-950/50 px-2.5 py-1 rounded-full">{v('service.badge', 'Serviço')}</span>
+                      ) : needsReplenish ? (
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-red-600 bg-red-50 dark:bg-red-950/30 px-2.5 py-1 rounded-full">
                           <AlertTriangle className="w-3.5 h-3.5"/> Repor
                         </span>
@@ -1741,13 +1793,13 @@ export default function Stock() {
                             +1 {p.type === 'cigarro' ? 'Maço' : 'Fardo'}
                           </button>
                         )}
-                        <button
+                        {!isService(p) && <button
                           title="Entrada rápida de +1 unidade avulsa"
                           onClick={() => handleQuickAddStock(p, 1)}
                           className="px-2 py-1 bg-muted hover:bg-palette-1 text-foreground hover:text-primary rounded text-xs font-bold transition-colors cursor-pointer"
                         >
                           +1 Unid.
-                        </button>
+                        </button>}
                         <button 
                           onClick={() => openModal(p)} 
                           title="Editar Produto e Estoque"
@@ -1801,14 +1853,31 @@ export default function Stock() {
             onClick={(e) => e.stopPropagation()}
           >
             <h2 className="text-2xl font-bold mb-2 text-foreground">
-              {editingId ? v('entity.edit', 'Editar Produto') : v('entity.new', 'Novo Produto')}
+              {isServiceForm ? (editingId ? v('service.edit', 'Editar Serviço') : v('service.new', 'Novo Serviço')) : editingId ? v('entity.edit', 'Editar Produto') : v('entity.new', 'Novo Produto')}
             </h2>
             <p className="text-xs text-muted-foreground mb-6">
-              Configure o estoque inicial na data base e defina o estoque máximo para abastecimento automático.
+              {isServiceForm ? v('service.subtitle', 'Informe o preço, o custo do material e quanto tempo leva o atendimento.') : 'Configure o estoque inicial na data base e defina o estoque máximo para abastecimento automático.'}
             </p>
 
             <form onSubmit={handleSave} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {serviceSector && !editingId && (
+                  <div role="radiogroup" aria-labelledby="item-kind-question" className="col-span-1 sm:col-span-2 space-y-2">
+                    <p id="item-kind-question" className="text-sm font-medium text-foreground">{v('itemKind.question', 'O que você vai cadastrar?')}</p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {([['service', v('itemKind.service', 'Serviço'), v('itemKind.serviceHint', 'Ex.: manicure, corte, escova. Não tem estoque nem compra.')], ['product', v('itemKind.product', 'Produto para revenda'), v('itemKind.productHint', 'Ex.: esmalte, shampoo. Tem estoque e compra.')]] as const).map(([kind, label, hint]) => {
+                        const checked = kind === 'service' ? isServiceForm : !isServiceForm;
+                        return (
+                          <label key={kind} className={`flex min-h-11 cursor-pointer flex-col rounded-xl border p-3 ${checked ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:bg-muted'}`}>
+                            <input type="radio" name="item-kind" className="sr-only" checked={checked} onChange={() => setItemKind(kind)} />
+                            <span className="text-sm font-bold">{label}</span>
+                            <span className={`text-xs ${checked ? 'text-primary-foreground/80' : 'text-muted-foreground'}`}>{hint}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
                 {/* Foto Exata do Produto */}
                 <div className="col-span-1 sm:col-span-2 p-3.5 rounded-xl border border-border bg-palette-1/40 flex flex-col sm:flex-row items-center gap-4">
                   <div className="relative shrink-0">
@@ -1890,7 +1959,7 @@ export default function Stock() {
 
                 <div className="col-span-1 sm:col-span-2">
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-sm font-medium text-foreground">Nome do Produto *</label>
+                    <label htmlFor="product-name" className="block text-sm font-medium text-foreground">{isServiceForm ? v('service.name', 'Nome do serviço') : 'Nome do Produto'} *</label>
                     <button
                       type="button"
                       onClick={() => setIsCameraModalOpen(true)}
@@ -1901,10 +1970,11 @@ export default function Stock() {
                     </button>
                   </div>
                   <input 
+                    id="product-name"
                     required 
                     value={formData.name} 
                     onChange={e => setFormData({...formData, name: e.target.value})} 
-                    placeholder="Ex: Coca-Cola 350ml, Sabonete Dove..."
+                    placeholder={isServiceForm ? v('service.namePlaceholder', 'Ex: Manicure, Corte masculino') : "Ex: Coca-Cola 350ml, Sabonete Dove..."}
                     className="w-full border border-border p-2.5 rounded-lg bg-surface text-foreground notranslate normal-case"
                    translate="no"/>
                   {findDuplicateProducts(formData, products, editingId || undefined).length > 0 && (
@@ -1917,7 +1987,7 @@ export default function Stock() {
                   )}
                 </div>
                 
-                {showSaleQuestion && (
+                {showSaleQuestion && !isServiceForm && (
                 <div role="group" aria-labelledby="sale-formats-question" className="col-span-1 sm:col-span-2 rounded-xl border border-border p-3 space-y-3">
                   <p id="sale-formats-question" className="text-sm font-medium text-foreground">{v('saleFormats.question', 'Você vende em valores diversificados/fracionados?')}</p>
                   <div className="flex gap-2" role="radiogroup" aria-label={v('saleFormats.question', 'Você vende em valores diversificados/fracionados?')}>
@@ -2061,6 +2131,42 @@ export default function Stock() {
                   </div>
                 )}
 
+                {isServiceForm && (<>
+                  <div>
+                    <label htmlFor="service-price" className="block text-sm font-medium text-foreground mb-1">{v('service.price', 'Preço do serviço')} ({currencySymbol}) *</label>
+                    <input id="service-price" type="number" required min="0.01" step="0.01" inputMode="decimal"
+                      value={formData.basePrice === 0 ? '' : formData.basePrice ?? ''} placeholder="0,00"
+                      onChange={e => setFormData((prev: any) => ({ ...prev, basePrice: e.target.value }))}
+                      className="w-full border border-border p-2.5 rounded-lg bg-surface text-foreground font-bold" />
+                  </div>
+                  <div>
+                    <label htmlFor="service-cost" className="block text-sm font-medium text-foreground mb-1">{v('service.materialCost', 'Custo do material por atendimento')} ({currencySymbol})</label>
+                    <input id="service-cost" type="number" min="0" step="0.01" inputMode="decimal"
+                      value={formData.unitCost === 0 ? '' : formData.unitCost ?? ''} placeholder="0,00"
+                      onChange={e => setFormData((prev: any) => ({ ...prev, unitCost: e.target.value }))}
+                      className="w-full border border-border p-2.5 rounded-lg bg-surface text-foreground" />
+                    <p className="text-xs text-muted-foreground mt-1">{v('service.materialCostHelp', 'Opcional. Ex.: esmalte, algodão e lixa gastos em cada atendimento. Entra no cálculo do lucro.')}</p>
+                  </div>
+                  <div>
+                    <label htmlFor="service-duration" className="block text-sm font-medium text-foreground mb-1">{v('service.duration', 'Duração do atendimento (minutos)')}</label>
+                    <input id="service-duration" type="number" min="1" max="1440" step="1" inputMode="numeric"
+                      value={formData.serviceDurationMinutes ?? ''} placeholder="Ex: 45"
+                      onChange={e => setFormData((prev: any) => ({ ...prev, serviceDurationMinutes: e.target.value }))}
+                      className="w-full border border-border p-2.5 rounded-lg bg-surface text-foreground" />
+                    <p className="text-xs text-muted-foreground mt-1">{v('service.durationHelp', 'Opcional. Aparece no cadastro e no Caixa.')}</p>
+                  </div>
+                  {Number(formData.basePrice) > 0 && (() => {
+                    const price = Number(formData.basePrice), profit = price - (Number(formData.unitCost) || 0);
+                    return (
+                      <div role="status" className="self-end rounded-xl border border-border bg-palette-1/40 p-3 text-sm">
+                        <span className="text-muted-foreground">{v('service.profit', 'Lucro por atendimento')}: </span>
+                        <strong className={profit < 0 ? 'text-red-600' : 'text-foreground'}>{formatMoney(profit)} ({Math.round(profit / price * 100)}%)</strong>
+                      </div>
+                    );
+                  })()}
+                </>)}
+
+                {!isServiceForm && (<>
                 {/* Forma de Compra e Configuração de Embalagem */}
                 <div className="col-span-1 sm:col-span-2 p-4 rounded-xl bg-palette-1/50 border border-primary/20 space-y-4">
                   <div className="flex items-center justify-between border-b border-primary/20 pb-2">
@@ -3064,14 +3170,15 @@ export default function Stock() {
                     className="w-full border border-border p-2.5 rounded-lg bg-surface text-foreground" 
                   />
                 </div>
+                </>)}
               </div>
 
-              <StockLevelSuggestion
+              {!isServiceForm && <StockLevelSuggestion
                 product={{type: formData.type, stock: Number(formData.stock), dailyAverageSales: Number(formData.dailyAverageSales), replacementDays: Number(formData.replacementDays)}}
                 coverageDays={Number(formData.stockCoverageDays) || 7}
                 onCoverageChange={days => setFormData((previous: any) => ({...previous, stockCoverageDays: days}))}
                 onApply={values => { setFormData((previous: any) => ({...previous, ...values})); showToast(v('suggestion.applied')); }}
-              />
+              />}
 
               {productSaveError&&<div role="alert" className="mt-4 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950/30 dark:text-red-200"><p>{productSaveError.message}</p>{productSaveError.detail&&<details className="mt-2"><summary className="cursor-pointer font-semibold">{v('stock.saveDetails')}</summary><p className="mt-2 whitespace-pre-wrap break-words">{productSaveError.detail}</p></details>}</div>}
               <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 mt-8 pt-4 border-t border-border">
@@ -3105,7 +3212,7 @@ export default function Stock() {
                     type="submit" disabled={isSavingProduct}
                     className="px-5 py-2.5 bg-primary text-white rounded-xl hover:opacity-90 font-bold cursor-pointer shadow-sm"
                   >
-                    {isSavingProduct?v('stock.saveWorking'):v('ui.saveProduct', "Salvar Produto")}
+                    {isSavingProduct?v('stock.saveWorking'):isServiceForm?v('service.save', 'Salvar Serviço'):v('ui.saveProduct', "Salvar Produto")}
                   </button>
                 </div>
               </div>

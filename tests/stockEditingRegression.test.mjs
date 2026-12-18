@@ -147,3 +147,34 @@ test('answering Não keeps a simple product and blocks saving Sim without any fo
  const form=option(ui,'Pacote').closest('form');await act(async()=>fireEvent.submit(form));
  assert.equal(globalThis.__stockAdded,undefined);assert.ok(ui.getByText('Marque pelo menos uma forma de venda.'));
 });
+test('service shops register a service with price, material cost and duration, without purchase or stock fields',async()=>{
+ globalThis.__cigaretteSales=false;globalThis.__sector='servicos';const {ui}=await openNewProduct();
+ assert.ok(ui.getByRole('heading',{name:'Novo Serviço'}));
+ assert.equal(ui.getByRole('radio',{name:/^Serviço/}).checked,true);
+ const form=ui.getByLabelText(/Preço do serviço/).closest('form');
+ assert.doesNotMatch(form.textContent,/Forma como você compra|Estoque Inicial|Estoque Atual Físico|Reserva de segurança|Validade/);
+ fireEvent.change(ui.getByLabelText(/Nome do serviço/),{target:{value:'Manicure'}});
+ fireEvent.change(ui.getByLabelText(/Preço do serviço/),{target:{value:'35'}});
+ fireEvent.change(ui.getByLabelText(/Custo do material por atendimento/),{target:{value:'4'}});
+ fireEvent.change(ui.getByLabelText(/Duração do atendimento/),{target:{value:'0'}});
+ await act(async()=>fireEvent.submit(form));assert.equal(globalThis.__stockAdded,undefined);assert.ok(ui.getByText('Informe a duração em minutos (de 1 a 1440).'));
+ fireEvent.change(ui.getByLabelText(/Duração do atendimento/),{target:{value:'45'}});
+ assert.match(ui.getByText(/Lucro por atendimento/).closest('[role="status"]').textContent,/31/);
+ await act(async()=>fireEvent.submit(form));
+ const saved=globalThis.__stockAdded;
+ assert.equal(saved.kind,'service');assert.equal(saved.serviceDurationMinutes,45);assert.equal(saved.basePrice,35);assert.equal(saved.unitCost,4);
+ assert.equal(saved.stock,0);assert.equal(saved.safetyStock,0);assert.equal(saved.maxStock,0);assert.equal(saved.unitsPerPackage,1);assert.deepEqual(saved.saleFormats,['unidade']);
+});
+test('service shops can still register a product for resale with stock and purchases',async()=>{
+ globalThis.__cigaretteSales=false;globalThis.__sector='servicos';const {ui}=await openNewProduct();
+ await act(async()=>fireEvent.click(ui.getByRole('radio',{name:/^Produto para revenda/})));
+ assert.ok(ui.getByRole('heading',{name:'Novo Produto'}));assert.ok(ui.getByText(/Forma como você compra/));assert.equal(ui.queryByLabelText(/Preço do serviço/),null);
+ assert.equal(ui.queryByText(QUESTION),null);
+});
+test('an existing service opens as a service and product shops never see the service choice',async()=>{
+ globalThis.__stockProduct={id:'s1',name:'Corte',type:'comum',kind:'service',serviceDurationMinutes:30,stockUnit:'unidade',category:'Diversos',stock:0,initialStock:0,safetyStock:0,maxStock:0,unitCost:2,basePrice:40,purchaseForm:'unidade',unitsPerPackage:1,createdAt:1,dailyAverageSales:0,replacementDays:0};
+ let ui;await act(async()=>{ui=render(React.createElement(MemoryRouter,null,React.createElement(Stock)));});
+ await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Editar teste'})));
+ assert.ok(ui.getByRole('heading',{name:'Editar Serviço'}));assert.equal(ui.getByLabelText(/Duração do atendimento/).value,'30');assert.equal(ui.queryByRole('radio',{name:/^Serviço/}),null);
+ cleanup();const {ui:shop}=await openNewProduct();assert.equal(shop.queryByRole('radio',{name:/^Serviço/}),null);assert.ok(shop.getByText(/Forma como você compra/));
+});

@@ -378,7 +378,8 @@ export const updateProduct = withProductWriteQueue(async (id: string, data: Part
       if(data.unitCost!==undefined && data.unitCost>0)lots=lots.map(l=>l.unitCost>0?l:{...l,id:`${l.id}:priced:${costReviewId}`,unitCost:data.unitCost!});
       Object.assign(merged,lotFields(merged,lots));
       const changes=changedPrices(before,merged);
-      const pending=changes.length?null:data.unitCost!==undefined && merged.unitCost!==before.unitCost?costPriceReview(before,merged.unitCost,costReviewId,now):before.pendingPriceReview;
+      // Services have a fixed material cost, not purchase lots, so a cost change never opens a price review.
+      const pending=merged.kind==='service'||changes.length?null:data.unitCost!==undefined && merged.unitCost!==before.unitCost?costPriceReview(before,merged.unitCost,costReviewId,now):before.pendingPriceReview;
       transaction.update(ref, { ...removeUndefinedFields({ ...stockFields, ...fields, ...cigaretteStockFields(merged),...lotFields(merged,lots),pendingPriceReview:pending }), updatedAt: now });
       if(changes.length) transaction.set(priceMovementRef,priceAudit(id,merged,changes,uid,now));
       return {...merged,__pricesAudited:changes.length>0};
@@ -637,15 +638,20 @@ export const recordSale = withActionDeadline(async (
         if (!units || !isValidStockQuantity(units)) throw new Error('Formato inválido.');
         if (units !== productFormatUnits(product, item.format)) throw new Error('A medida do produto mudou. Confira o carrinho.');
         if (product.type === 'cigarro' && !getCigaretteFormats(product).some(format => format.label === item.format && format.units === units && format.price === item.price)) throw new Error('O preço ou formato mudou. Confira o carrinho.');
-        deductions.set(item.productId, (deductions.get(item.productId) || 0) + Math.round(units * 20) * item.quantity);
+        if (product.kind !== 'service') deductions.set(item.productId, (deductions.get(item.productId) || 0) + Math.round(units * 20) * item.quantity);
       }
       const balances = new Map<string, number>();
       const lotsByProduct=new Map<string,ReturnType<typeof inventoryLots>>();
       const itemCosts:Record<string,any>[]=[];
-      const receipts=[...stockProducts.values()].some(p=>p.fifoLots===undefined)
+      const receipts=[...stockProducts.values()].some(p=>p.kind!=='service'&&p.fifoLots===undefined)
         ?(await getDocs(query(collection(db,'purchases'),where('ownerId','==',uid)))).docs.map(d=>({...d.data(),id:d.id} as Purchase)):[];
-      for(const [id,p] of stockProducts)lotsByProduct.set(id,inventoryLots({...p,id},receipts));
-      for(const item of items){const consumed=consumeLots(lotsByProduct.get(item.productId)!,productFormatUnits(stockProducts.get(item.productId)!,item.format)*item.quantity);lotsByProduct.set(item.productId,consumed.lots);itemCosts.push({costMethod:"fifo",costKnown:consumed.costKnown,costAllocations:consumed.allocations,unitCost:consumed.totalCost===null?null:consumed.totalCost/item.quantity});}
+      for(const [id,p] of stockProducts)if(p.kind!=='service')lotsByProduct.set(id,inventoryLots({...p,id},receipts));
+      for(const item of items){
+        const product=stockProducts.get(item.productId)!;
+        // Services have no lots: the material cost per service is the item cost.
+        if(product.kind==='service'){const cost=Math.max(0,Number(product.unitCost)||0);itemCosts.push({costMethod:'service',costKnown:true,costAllocations:[],unitCost:cost});continue;}
+        const consumed=consumeLots(lotsByProduct.get(item.productId)!,productFormatUnits(product,item.format)*item.quantity);lotsByProduct.set(item.productId,consumed.lots);itemCosts.push({costMethod:"fifo",costKnown:consumed.costKnown,costAllocations:consumed.allocations,unitCost:consumed.totalCost===null?null:consumed.totalCost/item.quantity});
+      }
       for (const [id, deduction] of deductions) {
         const product = stockProducts.get(id)!;
         if (!isValidStockQuantity(product.stock)) throw new Error(`Estoque inválido para ${product.name}. Confira a contagem.`);
@@ -666,7 +672,7 @@ export const recordSale = withActionDeadline(async (
       }).join('; ');
       transaction.set(saleRef, { ...sale, ...payment, itemsSummary: confirmedSummary || summary, employeeId: empId, employeeName: empName, ownerId: uid, createdAt: now });
       items.forEach((item, index) => transaction.set(itemRefs[index], {
-        ...item, stockAfter: balances.get(item.productId), ...itemCosts[index], ownerId: uid, createdAt: now
+        ...item, ...(balances.has(item.productId) ? { stockAfter: balances.get(item.productId) } : {}), ...itemCosts[index], ownerId: uid, createdAt: now
       }));
     });
 
@@ -706,6 +712,7 @@ export const cancelSale=withActionDeadline(async(saleId:string)=>{
     const products=new Map<string,{ref:ReturnType<typeof doc>;product:Product;lots:ReturnType<typeof inventoryLots>}>();
     for(const row of rows.docs){
       const item=(await transaction.get(row.ref)).data() as SaleItem;
+      if(item.costMethod==='service')continue; // A service returns nothing to stock.
       if(item.costMethod!=='fifo'||!item.costAllocations?.length)throw new Error('Esta venda antiga não tem lotes identificados para estorno.');
       const p=await resolveActiveProduct(transaction,item.productId);
       if(!p.exists()||p.data().ownerId!==uid)throw new Error('Produto não encontrado para estorno.');

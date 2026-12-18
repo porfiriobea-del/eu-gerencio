@@ -15,6 +15,7 @@ before(async()=>{
  await db.exec(await readFile(new URL('../supabase/migrations/20261023_fifo_costs.sql',import.meta.url),'utf8')); await db.exec(await readFile(new URL('../supabase/migrations/20261023_fifo_costs.sql',import.meta.url),'utf8'));
  const merges=await readFile(new URL('../supabase/migrations/20261021_owner_product_merges.sql',import.meta.url),'utf8');await db.exec(merges);await db.exec(merges);
  const saleFormats=await readFile(new URL('../supabase/migrations/20261216_sale_formats.sql',import.meta.url),'utf8');await db.exec(saleFormats);await db.exec(saleFormats);
+ const services=await readFile(new URL('../supabase/migrations/20261218_services.sql',import.meta.url),'utf8');await db.exec(services);await db.exec(services);
  await user('owner');await apply([op('store_settings','owner',{ownerId:'owner',storeName:'Loja',dailyGoal:100,enableCardFees:true,pixRate:.49,creditCardRate:3.5,passCardFeeToCustomer:true,cardFeeCalculationMode:'surcharge'}),op('products','p',{ownerId:'owner',name:'Produto',type:'comum',stock:10,unitCost:3,basePrice:5,unitsPerPackage:6}),op('products','c',{ownerId:'owner',name:'Cigarro',type:'cigarro',stockUnit:'carteira',stock:2,unitCost:10,priceCart:20,priceHalfCart:11,priceUnit:2,pricePack:180,unitsPerPackage:10}),op('customers','customer',{ownerId:'owner',name:'Cliente',totalDebt:20})]);
  for(const [id,role]of [['staff','Operador de Caixa'],['manager','Gerente de Loja']]){
   await user('owner');await apply([op('employees',id+'-record',{ownerId:'owner',name:id,email:id+'@test.invalid',role,pin:'6248',isActive:true,mustChangePin:false}),op('team_invitations','invite-'+id,{ownerId:'owner',email:id+'@test.invalid',name:id,role,status:'pending'})]);
@@ -47,6 +48,15 @@ test('staff shift starts once, sale deducts exact fractions and records true int
  const safe=await rpc('eu_staff_read',['owner','eu_sales','sales',null,'[]',0]);assert.equal(safe.length,1);assert.equal(safe[0].data.employeeId,'staff-record');assert.equal(safe[0].data.feeAmount,undefined);
  await user('owner');assert.equal((await db.query("select data from eu_products where id='c'")).rows[0].data.stock,1.5);
  assert.equal((await db.query("select data from eu_sale_items where collection_path='sales/sale-one/saleItems'")).rows[0].data.unitCost,5);
+ // A service has no stock: it sells with stock 0, records the material cost and touches no lots.
+ await apply([op('products','svc',{ownerId:'owner',name:'Manicure',category:'Manicure & Pedicure',kind:'service',serviceDurationMinutes:45,type:'comum',stockUnit:'unidade',purchaseForm:'unidade',unitsPerPackage:1,stock:0,initialStock:0,safetyStock:0,maxStock:0,unitCost:4,basePrice:35,saleFormats:['unidade']})]);
+ await user('staff');const seen=(await rpc('eu_staff_read',['owner','eu_products','products',null,'[]',0])).find(row=>row.id==='svc');
+ assert.equal(seen.data.kind,'service');assert.equal(seen.data.serviceDurationMinutes,45);assert.equal(seen.data.unitCost,undefined);
+ await rpc('eu_staff_sale',['owner','service-sale',JSON.stringify({type:'cash',paymentMethod:'cash',total:70,employeeId:'owner'}),JSON.stringify([{productId:'svc',format:'Padrão',quantity:2,price:35,stockDeduction:1,unitCost:0}])]);
+ await assert.rejects(rpc('eu_staff_sale',['owner','service-package',JSON.stringify({type:'cash',paymentMethod:'cash',total:35,employeeId:'owner'}),JSON.stringify([{productId:'svc',format:'Pacote (2 un.)',quantity:1,price:35,stockDeduction:2,unitCost:0}])]),/Invalid format/);
+ await user('owner');const service=(await db.query("select data from eu_products where id='svc'")).rows[0].data;assert.equal(service.stock,0);assert.equal(service.fifoLots,undefined);
+ const serviceItem=(await db.query("select data from eu_sale_items where collection_path='sales/service-sale/saleItems'")).rows[0].data;
+ assert.equal(serviceItem.costMethod,'service');assert.equal(serviceItem.unitCost,4);assert.deepEqual(serviceItem.costAllocations,[]);assert.equal(serviceItem.stockAfter,null);
  await user('staff');await rpc('eu_shift_action',['owner','end','staff-record']);
  await assert.rejects(rpc('eu_staff_sale',['owner','no-shift',JSON.stringify(input),JSON.stringify(items)]),/Start your shift/);
 });

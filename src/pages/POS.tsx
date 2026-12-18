@@ -15,7 +15,7 @@ import { calculatePayment } from '../lib/paymentFees';
 import { rankProductsBySales } from '../lib/productSalesRanking';
 import { CartDrawer, type CartItem } from '../components/CartDrawer';
 import { showToast, showActionError } from '../lib/actionFeedback';
-import { getCigaretteFormats, getPackageUnits, calculateStockUpdates, sellsUnit, sellsPackage } from '../lib/productUnits';
+import { getCigaretteFormats, getPackageUnits, calculateStockUpdates, sellsUnit, sellsPackage, isService } from '../lib/productUnits';
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { 
   subscribeProducts, getProductSalesTotals,
@@ -133,7 +133,8 @@ export default function POS() {
     return () => { active = false; controller.abort(); };
   }, [products, todaySales]);
 
-  const availableProducts=useMemo(()=>products.filter(product=>Number.isFinite(product.stock)&&product.stock>0),[products]);
+  // Services have no stock and are always available; products need stock.
+  const availableProducts=useMemo(()=>products.filter(product=>isService(product)||(Number.isFinite(product.stock)&&product.stock>0)),[products]);
   const availableQuickProduct=availableProducts.find(product=>product.id===quickProduct?.id);
   useEffect(()=>{if(quickProduct&&!availableQuickProduct)setQuickProduct(null);},[quickProduct,availableQuickProduct]);
 
@@ -597,7 +598,7 @@ export default function POS() {
                   <span className="text-[10px] font-semibold text-primary bg-palette-1 px-1.5 py-0.5 rounded">
                     {p.category}
                   </span>
-                  {p.type === 'cigarro' ? <span className="text-[11px] text-muted-foreground">{formatProductStock(p)}</span> : getPackageUnits(p) > 1 ? (
+                  {isService(p) ? <span className="text-[11px] text-muted-foreground">{v('service.badge', 'Serviço')}{p.serviceDurationMinutes ? ` · ${p.serviceDurationMinutes} min` : ''}</span> : p.type === 'cigarro' ? <span className="text-[11px] text-muted-foreground">{formatProductStock(p)}</span> : getPackageUnits(p) > 1 ? (
                     <span className="text-[11px] text-muted-foreground font-medium">
                       📦 {Math.floor(p.stock / getPackageUnits(p))} {p.purchaseForm === 'fardo' ? 'fardos' : 'pac.'} + {formatStockNumber(p.stock % getPackageUnits(p))} un.
                     </span>
@@ -657,7 +658,7 @@ export default function POS() {
                     {/* Venda de Unidade Avulsa - Deduz APENAS 1 unidade no estoque */}
                     {sellsUnit(p) && <button 
                       onClick={() => addToCart(p, 'Unidade Avulsa', p.basePrice, 1)} 
-                      disabled={p.stock < 1}
+                      disabled={!isService(p) && p.stock < 1}
                       className="w-full text-left text-xs px-2.5 py-2 bg-muted/60 hover:bg-palette-1 border border-border hover:border-primary/40 rounded-lg flex items-center justify-between transition-colors disabled:opacity-40 cursor-pointer"
                     >
                       <div>
@@ -699,7 +700,7 @@ export default function POS() {
                           p.promoPrice!, 
                           1
                         )} 
-                        disabled={p.stock < 1}
+                        disabled={!isService(p) && p.stock < 1}
                         className="w-full text-left text-xs px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg flex items-center justify-between transition-colors disabled:opacity-40 cursor-pointer shadow-2xs font-semibold"
                         title="Vender unidade avulsa em promoção"
                       >
@@ -721,7 +722,7 @@ export default function POS() {
                         p.promoPrice!, 
                         1
                       )} 
-                      disabled={p.stock < 1}
+                      disabled={!isService(p) && p.stock < 1}
                       className="w-full py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl font-bold transition-all disabled:opacity-40 cursor-pointer flex justify-between px-3 items-center shadow-xs text-xs"
                       title="Vender pelo preço promocional"
                     >
@@ -732,7 +733,7 @@ export default function POS() {
                     </button>
                     <button 
                       onClick={() => addToCart(p, 'Padrão', p.basePrice, 1)} 
-                      disabled={p.stock < 1}
+                      disabled={!isService(p) && p.stock < 1}
                       className="w-full py-1 text-muted-foreground hover:text-foreground text-[11px] font-medium text-center hover:underline cursor-pointer"
                       title="Vender pelo preço normal"
                     >
@@ -742,7 +743,7 @@ export default function POS() {
                 ) : (
                   <button 
                     onClick={() => addToCart(p, 'Padrão', p.basePrice, 1)} 
-                    disabled={p.stock < 1}
+                    disabled={!isService(p) && p.stock < 1}
                     className="w-full py-2.5 bg-palette-1 text-primary hover:opacity-90 border border-primary/30 rounded-xl font-bold transition-all disabled:opacity-40 cursor-pointer flex justify-between px-3 items-center"
                   >
                     <span className="text-xs">Vender</span>

@@ -22,6 +22,8 @@ export interface Product {
   unitsPerPackage: number;
   supplierPackageUnits?: 5 | 10; // Cigarette purchase packaging; sale pack remains 10 carteiras.
   fifoLots?: FifoLot[];
+  kind?: 'product' | 'service'; // Services have no purchase, stock or lots; unitCost is the material cost per service.
+  serviceDurationMinutes?: number;
   saleFormats?: SaleFormat[]; // How the shop sells it at the register; missing means the legacy rule (unit + package when unitsPerPackage > 1).
   initialUnitCost?: number;
   lastCost?: number; // Effective unit cost of the most recent receipt; never the weighted average.
@@ -194,7 +196,7 @@ export interface CashClosure {
 }
 
 export interface SaleItem {
-  costMethod?: "fifo";
+  costMethod?: "fifo" | "service";
   costKnown?: boolean;
   costAllocations?: FifoLot[];
   stockDeduction?: number; // Stock units consumed by one item in the selected sale format.

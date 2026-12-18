@@ -248,3 +248,15 @@ test('register shows only the sale formats marked on each product and keeps lega
  assert.doesNotMatch(labels('Cerveja caixa'),/Unidade Avulsa/);assert.match(labels('Cerveja caixa'),/Fardo Fechado/);
  assert.match(labels('Agua avulsa'),/Unidade Avulsa/);assert.doesNotMatch(labels('Agua avulsa'),/Fardo Fechado/);
 });
+
+test('register lists services without stock, shows their duration and adds them to the cart',async()=>{
+ let ui;await act(async()=>{ui=setup();});
+ const service={...standard,id:'svc',name:'Manicure',kind:'service',serviceDurationMinutes:45,stock:0,basePrice:35,unitsPerPackage:1,purchaseForm:'unidade'};
+ await act(async()=>globalThis.__updatePosProducts([standard,service]));
+ const card=Array.from(ui.container.querySelectorAll('h3')).find(node=>node.textContent==='Manicure').closest('.relative');
+ assert.match(card.textContent,/Serviço · 45 min/);
+ const sell=Array.from(card.querySelectorAll('button')).find(button=>/Vender/.test(button.textContent));
+ assert.equal(sell.disabled,false);
+ await act(async()=>fireEvent.click(sell));await act(async()=>fireEvent.click(sell));
+ assert.match(document.body.textContent,/Manicure/);assert.doesNotMatch(document.body.textContent,/Estoque insuficiente/);
+});

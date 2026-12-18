@@ -146,7 +146,8 @@ export function visualReport(input:AnalysisInput,result=analysisSheet(input)) {
   const top=a.paymentRows[0];
   text(11,top&&a.revenue?`Maior participação: ${top.label}, com ${(top.share*100).toFixed(1)}% do valor vendido. Não é uma comparação com outro período.`:'Sem valor vendido, não há participação para desenhar a rosca.');
   text(13,`Vendas fiadas no período: ${money(a.credit)}. Recebimentos e despesas operacionais não foram apurados neste painel.`);
-  const products=(input.products||[]).filter(p=>!p.mergedIntoId&&finite(p.stock));
+  // Services have no stock; they stay out of stock-out and restock analysis.
+  const products=(input.products||[]).filter(p=>!p.mergedIntoId&&p.kind!=='service'&&finite(p.stock));
   const zero=products.filter(p=>p.stock<=0),positive=products.filter(p=>p.stock>0);
   const critical=products.filter(p=>p.stock<=0||p.stock<Math.max(0,p.safetyStock||0)).sort((x,y)=>Number(y.stock<=0)-Number(x.stock<=0)||x.stock-y.stock||x.name.localeCompare(y.name,'pt-BR',{sensitivity:'base'}));
   const suggestions=critical.map(p=>{const target=Math.max(p.safetyStock||0,p.maxStock||0),pack=p.purchaseForm==='unidade'?1:p.type==='cigarro'?(p.supplierPackageUnits||10):Math.max(1,p.unitsPerPackage||1);return {product:p,quantity:target>0?Math.ceil(Math.max(0,target-p.stock)/pack)*pack:null,unit:p.type==='cigarro'?'carteiras':'unidades'};});

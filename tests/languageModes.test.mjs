@@ -214,3 +214,10 @@ test('sale-format question and options exist in all three modes, with the mercha
  assert.notEqual(VOCABULARY.technical['saleFormats.question'],VOCABULARY.neutral['saleFormats.question']);
  for(const mode of ['technical','neutral','basic'])assert.doesNotMatch(VOCABULARY[mode]['saleFormats.help'],/undefined/);
 });
+
+test('service registration texts exist in all three modes and in English and Spanish',async()=>{
+ const keys=Object.keys(VOCABULARY.neutral).filter(key=>key.startsWith('service.')||key.startsWith('itemKind.'));assert.equal(keys.length,23);
+ for(const mode of ['technical','basic'])for(const key of keys)assert.ok(VOCABULARY[mode][key],`${mode} missing ${key}`);
+ assert.notEqual(VOCABULARY.basic['service.materialCost'],VOCABULARY.neutral['service.materialCost']);
+ assert.notEqual(VOCABULARY.technical['itemKind.question'],VOCABULARY.neutral['itemKind.question']);
+});

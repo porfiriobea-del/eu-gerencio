@@ -45,3 +45,15 @@ test('the guide only talks about cigarette formats in shops that sell them',asyn
   assert.match(ui.container.textContent,/cigarro|carteira|maço/i,`step ${step}`);cleanup();
  }
 });
+
+test('services never need stock: cart checks skip them and reorder rules ignore them',async()=>{
+ const {calculateStockUpdates,isService}=await import('../src/lib/productUnits.ts');
+ const {getReorderPoint}=await import('../src/lib/stockSuggestions.ts');
+ const {buildReplenishment}=await import('../src/lib/replenishment.ts');
+ const service={id:'s',name:'Corte',kind:'service',type:'comum',stock:0,safetyStock:0,maxStock:0,dailyAverageSales:3,replacementDays:2,unitsPerPackage:1,purchaseForm:'unidade'};
+ const product={id:'p',name:'Shampoo',type:'comum',stock:1,safetyStock:2,maxStock:10,dailyAverageSales:1,replacementDays:2,unitsPerPackage:1,purchaseForm:'unidade'};
+ assert.equal(isService(service),true);assert.equal(isService(product),false);
+ assert.deepEqual(calculateStockUpdates([{product:service,quantity:5,stockDeduction:1},{product,quantity:1,stockDeduction:1}],[service,product]),[{id:'p',newStock:0}]);
+ assert.ok(0>getReorderPoint(service));
+ assert.deepEqual(buildReplenishment([service,product],[],[]).map(item=>item.product.id),['p']);
+});
